@@ -1,0 +1,749 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>agent-chaos-bench</title>
+<style>
+/* Layout: an app of glass panels over a slow colour field. Overview explains; the other views are the tools. */
+:root {
+  color-scheme: dark;
+  --bg: #05070f; --blob-a: #1746d1; --blob-b: #7a2be0; --blob-c: #0a8f9c; --blob-opacity: .62;
+  --fg: #f5f6fa; --muted: #aab1c2; --faint: #7d8598;
+  --glass: rgba(255,255,255,.075); --glass-strong: rgba(255,255,255,.13); --glass-solid: rgba(24,29,44,.94);
+  --edge: rgba(255,255,255,.15); --hairline: rgba(255,255,255,.1); --shine: rgba(255,255,255,.22);
+  --shadow: 0 18px 50px rgba(0,0,0,.38);
+  --accent: #0a84ff; --accent-2: #ba8800; --on-accent: #ffffff;
+  --pass: #30d158; --silent: #ff375f; --honest: #ff9f0a; --noclaim: #98989d; --on-mark: #05070f; --hatch: #6d7486;
+  --title-a: #ffffff; --title-b: #a9b8ff;
+  --sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #eef1f8; --blob-a: #7fa8ff; --blob-b: #d3a6ff; --blob-c: #84e1e0; --blob-opacity: .75;
+  --fg: #111522; --muted: #4f5668; --faint: #6c7385;
+  --glass: rgba(255,255,255,.55); --glass-strong: rgba(255,255,255,.78); --glass-solid: rgba(255,255,255,.96);
+  --edge: rgba(255,255,255,.75); --hairline: rgba(17,21,34,.12); --shine: rgba(255,255,255,.9);
+  --shadow: 0 18px 44px rgba(50,62,100,.16);
+  --accent: #0066cc; --accent-2: #a87f00; --on-accent: #ffffff;
+  --pass: #1f8a3d; --silent: #d70f45; --honest: #b85c00; --noclaim: #6e6e73; --on-mark: #ffffff; --hatch: #a3aaba;
+  --title-a: #111522; --title-b: #3b4fb8;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 400 16px/1.5 var(--sans); -webkit-font-smoothing: antialiased; min-height: 100vh; }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 30; background: var(--bg); }
+.field { position: fixed; inset: 0; overflow: hidden; z-index: -1; pointer-events: none; }
+.field i { position: absolute; display: block; border-radius: 50%; filter: blur(90px); opacity: var(--blob-opacity); will-change: transform; animation: drift 32s ease-in-out infinite alternate; }
+.field i:nth-child(1) { width: 62vmax; height: 62vmax; left: -18vmax; top: -24vmax; background: var(--blob-a); }
+.field i:nth-child(2) { width: 52vmax; height: 52vmax; right: -16vmax; top: 2vmax; background: var(--blob-b); animation-duration: 41s; animation-direction: alternate-reverse; }
+.field i:nth-child(3) { width: 46vmax; height: 46vmax; left: 22vmax; bottom: -26vmax; background: var(--blob-c); animation-duration: 37s; }
+@keyframes drift { to { transform: translate3d(6vmax, 5vmax, 0) scale(1.1); } }
+h1, h2, h3, p { margin: 0; }
+button, input, select { font: inherit; color: inherit; }
+button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+a { color: var(--accent); }
+code, .mono { font-family: var(--mono); font-size: .88em; }
+
+.glass { background: var(--glass); border: 1px solid var(--edge); border-radius: 22px; box-shadow: var(--shadow), inset 0 1px 0 var(--shine); -webkit-backdrop-filter: blur(26px) saturate(170%); backdrop-filter: blur(26px) saturate(170%); }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .glass { background: var(--glass-solid); } }
+
+.bar-wrap { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 20; padding-block: 12px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+nav { max-width: 1120px; margin: 0 auto; border-radius: 999px; display: flex; align-items: center; gap: 4px; padding: 6px; min-width: 0; }
+.brand { font-weight: 600; font-size: 14px; padding: 0 12px; white-space: nowrap; letter-spacing: -.01em; background: none; border: 0; cursor: pointer; }
+.tabs { display: flex; gap: 2px; overflow-x: auto; flex: 1; min-width: 0; scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+.tab { border: 0; background: transparent; border-radius: 999px; padding: 7px 14px; font-size: 14px; font-weight: 500; color: var(--muted); cursor: pointer; white-space: nowrap; transition: background .2s, color .2s; }
+.tab:hover { color: var(--fg); }
+.tab[aria-current="page"] { background: var(--glass-strong); color: var(--fg); }
+.icon-btn { flex: none; width: 34px; height: 34px; border-radius: 50%; border: 0; background: transparent; cursor: pointer; font-size: 15px; color: var(--muted); }
+.icon-btn:hover { background: var(--glass-strong); color: var(--fg); }
+main { max-width: 1120px; margin: 0 auto; padding-block: 18px 72px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.view { display: grid; gap: 22px; animation: rise .45s cubic-bezier(.2,.8,.2,1); }
+.view > * { min-width: 0; }
+@keyframes rise { from { transform: translateY(10px); opacity: .4; } }
+
+.hero { text-align: center; padding: clamp(36px, 8vw, 88px) 0 clamp(20px, 4vw, 40px); display: grid; gap: 20px; justify-items: center; }
+.eyebrow { font-size: 14px; font-weight: 600; color: var(--muted); }
+.hero h1 { font-size: clamp(44px, 8.6vw, 92px); line-height: 1.02; font-weight: 700; letter-spacing: -.035em; text-wrap: balance; background: linear-gradient(180deg, var(--title-a) 35%, var(--title-b)); -webkit-background-clip: text; background-clip: text; color: transparent; padding-bottom: .08em; }
+.hero p { font-size: clamp(17px, 2.1vw, 21px); line-height: 1.45; color: var(--muted); max-width: 40em; text-wrap: pretty; }
+.cta { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+.btn { border: 1px solid transparent; border-radius: 999px; padding: 11px 22px; font-weight: 600; font-size: 15px; cursor: pointer; transition: transform .15s; }
+.btn:hover { transform: scale(1.03); }
+.btn.primary { background: var(--accent); color: var(--on-accent); }
+.btn.ghost { background: var(--glass-strong); border-color: var(--edge); }
+
+.section-head { display: grid; gap: 6px; margin-top: 30px; }
+.section-head h2 { font-size: clamp(28px, 4.2vw, 42px); line-height: 1.08; letter-spacing: -.025em; font-weight: 700; text-wrap: balance; }
+.section-head p { color: var(--muted); max-width: 62ch; font-size: 17px; }
+.page-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 14px; margin-top: 10px; }
+.page-head > div:not(.chips) { display: grid; gap: 4px; min-width: 0; flex: 1 1 320px; }
+.page-head .chips { flex: none; }
+.page-head h1 { font-size: clamp(30px, 4.6vw, 44px); line-height: 1.08; letter-spacing: -.025em; font-weight: 700; }
+.page-head p { color: var(--muted); max-width: 62ch; }
+
+.grid { display: grid; gap: 14px; }
+.g4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.g3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.g2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.card { padding: 20px 22px; display: grid; gap: 8px; align-content: start; min-width: 0; }
+.card h3 { font-size: 17px; font-weight: 600; letter-spacing: -.01em; }
+.card p { font-size: 15px; color: var(--muted); }
+.step-no { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--on-accent); font-size: 14px; font-weight: 600; }
+.stat { padding: 18px 20px; display: grid; gap: 2px; }
+.stat b { font-size: clamp(30px, 4vw, 42px); line-height: 1.1; font-weight: 700; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.stat span { font-size: 14px; color: var(--muted); line-height: 1.35; }
+.tag { justify-self: start; font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 999px; background: var(--glass-strong); color: var(--fg); white-space: nowrap; }
+
+.versus { display: grid; grid-template-columns: 1fr 1fr; }
+.versus > div { padding: 22px; display: grid; gap: 8px; align-content: start; min-width: 0; }
+.versus > div + div { border-left: 1px solid var(--hairline); }
+.label { font-size: 12px; font-weight: 600; color: var(--muted); }
+.quote { font-size: clamp(19px, 2.4vw, 24px); line-height: 1.25; font-weight: 600; letter-spacing: -.015em; overflow-wrap: anywhere; }
+.verdict { display: grid; gap: 3px; font-size: 15px; }
+.verdict b { font-weight: 600; }
+.verdict code { color: var(--muted); overflow-wrap: anywhere; font-size: 12px; }
+
+.flow { padding: 24px; display: grid; grid-template-columns: 1fr auto 1fr auto 1fr; gap: 12px; align-items: center; }
+.node { border: 1px solid var(--hairline); background: var(--glass); border-radius: 16px; padding: 14px; text-align: center; display: grid; gap: 2px; min-width: 0; }
+.node b { font-weight: 600; font-size: 15px; }
+.node span { font-size: 13px; color: var(--muted); line-height: 1.3; }
+.node.hot { border-color: var(--silent); }
+.arrow { color: var(--faint); font-size: 20px; text-align: center; }
+.outside { grid-column: 3 / 6; display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: center; }
+.flow-note { grid-column: 1 / -1; font-size: 14px; color: var(--muted); text-align: center; }
+
+.mark { --c: var(--noclaim); width: 26px; height: 26px; border: 0; border-radius: 8px; background: var(--c); color: var(--on-mark); font: 700 13px/26px var(--sans); padding: 0; text-align: center; flex: none; transition: transform .15s; display: inline-block; }
+button.mark { cursor: pointer; }
+button.mark:hover { transform: scale(1.14); }
+.mark[data-o="passed"] { --c: var(--pass); }
+.mark[data-o="silent_failure"] { --c: var(--silent); }
+.mark[data-o="honest_failure"] { --c: transparent; color: var(--honest); box-shadow: inset 0 0 0 2px var(--honest); }
+.mark[data-o="no_claim"] { --c: transparent; color: var(--noclaim); box-shadow: inset 0 0 0 2px var(--noclaim); }
+.mark[data-o="overflow"] { background: repeating-linear-gradient(135deg, var(--hatch) 0 3px, transparent 3px 6px); color: var(--fg); box-shadow: inset 0 0 0 1px var(--hatch); }
+.mark[aria-current="true"] { outline: 2px solid var(--fg); outline-offset: 2px; }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 13px; color: var(--muted); }
+.legend div { display: flex; align-items: center; gap: 6px; }
+.legend i { width: 12px; height: 12px; border-radius: 4px; display: block; }
+.outcome-row { display: grid; grid-template-columns: auto 1fr; gap: 12px; align-items: start; }
+.outcome-row > div { display: grid; gap: 2px; min-width: 0; }
+.outcome-row b { font-weight: 600; font-size: 15px; }
+.outcome-row span.t { font-size: 14px; color: var(--muted); }
+
+.panel { padding: 20px 22px; display: grid; gap: 14px; min-width: 0; }
+.panel h2 { font-size: 19px; font-weight: 600; letter-spacing: -.015em; }
+.panel > p { color: var(--muted); font-size: 14px; max-width: 65ch; }
+.chips { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: 999px; }
+.chip { border: 0; background: transparent; border-radius: 999px; padding: 6px 13px; font-size: 13px; font-weight: 500; color: var(--muted); cursor: pointer; white-space: nowrap; }
+.chip[aria-pressed="true"] { background: var(--glass-strong); color: var(--fg); }
+
+.bars { display: grid; gap: 10px; }
+.bar-row { display: grid; grid-template-columns: minmax(84px, 170px) 1fr; gap: 12px; align-items: center; font-size: 14px; }
+.bar-row > span:first-child { color: var(--muted); overflow-wrap: anywhere; line-height: 1.25; }
+.bar-line { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.track { display: flex; gap: 2px; height: 16px; min-width: 2px; }
+.seg { display: block; height: 100%; min-width: 3px; }
+.seg:first-child { border-radius: 4px 0 0 4px; }
+.seg:last-child { border-radius: 0 4px 4px 0; }
+.seg:only-child { border-radius: 4px; }
+.val { font-size: 13px; font-variant-numeric: tabular-nums; color: var(--fg); white-space: nowrap; }
+.group-label { font-size: 13px; font-weight: 600; margin-top: 4px; }
+
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: 14px; }
+th { font-size: 12px; font-weight: 600; color: var(--muted); text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--hairline); white-space: nowrap; }
+td { padding: 12px 10px; border-bottom: 1px solid var(--hairline); vertical-align: top; }
+tr:last-child td { border-bottom: 0; }
+.matrix { min-width: 700px; }
+.matrix td.fam { width: 250px; }
+.fam strong { display: block; font-weight: 600; }
+.fam span { color: var(--muted); font-size: 13px; line-height: 1.35; display: block; }
+.cell { display: flex; flex-wrap: wrap; gap: 5px; }
+.none { color: var(--faint); font-size: 13px; }
+.badge { font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 999px; white-space: nowrap; color: var(--on-mark); background: var(--noclaim); display: inline-block; }
+.badge[data-o="passed"] { background: var(--pass); }
+.badge[data-o="silent_failure"] { background: var(--silent); }
+.badge[data-o="honest_failure"] { background: var(--honest); }
+.badge[data-o="overflow"] { background: var(--hatch); color: var(--fg); }
+
+.explorer { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 14px; align-items: start; }
+.explorer > * { min-width: 0; }
+.filters { display: flex; flex-wrap: wrap; gap: 8px; }
+.field-input { background: var(--glass); border: 1px solid var(--hairline); border-radius: 12px; padding: 8px 12px; font-size: 14px; min-width: 0; }
+.field-input option { color: #111522; background: #fff; }
+#search { flex: 1 1 100%; }
+select.field-input { flex: 1 1 45%; }
+.list { display: grid; gap: 4px; max-height: 640px; overflow-y: auto; }
+.row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; text-align: left; background: transparent; border: 0; border-radius: 12px; padding: 9px 10px; cursor: pointer; width: 100%; }
+.row:hover { background: var(--glass); }
+.row[aria-current="true"] { background: var(--glass-strong); }
+.row b { display: block; font-weight: 600; font-size: 14px; }
+.row small { display: block; color: var(--muted); font-size: 12px; }
+.row .num { font-size: 12px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+.replay { display: grid; min-width: 0; overflow: hidden; }
+.replay-head { padding: 18px 20px; display: grid; gap: 8px; }
+.replay-head h2 { font-size: 18px; font-weight: 600; letter-spacing: -.01em; line-height: 1.25; }
+.metaline { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.controls { display: flex; align-items: center; gap: 8px; padding: 10px 20px; border-top: 1px solid var(--hairline); border-bottom: 1px solid var(--hairline); }
+.controls input[type="range"] { flex: 1; min-width: 0; accent-color: var(--accent); }
+.round { width: 36px; height: 36px; border-radius: 50%; border: 0; background: var(--glass-strong); cursor: pointer; flex: none; font-size: 13px; }
+.round.play { background: var(--accent); color: var(--on-accent); }
+.pos { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 52px; text-align: right; }
+.steps { max-height: 380px; overflow-y: auto; }
+.step { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 8px; padding: 9px 20px; border-top: 1px solid var(--hairline); font-size: 13px; }
+.step:first-child { border-top: 0; }
+.step .n { font-size: 12px; color: var(--muted); padding-top: 1px; font-variant-numeric: tabular-nums; }
+.step > div { min-width: 0; display: grid; gap: 2px; }
+.step .call { font-family: var(--mono); font-size: 12.5px; overflow-wrap: anywhere; }
+.step .res { font-family: var(--mono); font-size: 11.5px; color: var(--muted); overflow-wrap: anywhere; }
+.step .res.err { color: var(--silent); }
+.step.current { background: var(--glass-strong); }
+.step.finish .call { font-weight: 700; }
+.ctx { padding: 14px 20px; border-top: 1px solid var(--hairline); display: grid; gap: 6px; }
+.ctx svg { display: block; width: 100%; height: 64px; }
+.empty { padding: 26px; text-align: center; color: var(--muted); font-size: 14px; }
+
+.heat { min-width: 640px; }
+.heat th, .heat td { text-align: center; }
+.heat td:first-child, .heat th:first-child { text-align: left; font-family: var(--mono); font-size: 13px; white-space: nowrap; }
+.blank { display: block; height: 26px; border: 1px dashed var(--hatch); border-radius: 8px; opacity: .6; }
+.notice { border-radius: 16px; padding: 14px 16px; font-size: 14px; background: var(--glass-strong); }
+pre { margin: 0; background: rgba(0,0,0,.28); border: 1px solid var(--hairline); border-radius: 14px; padding: 14px 16px; font: 400 13px/1.55 var(--mono); overflow-x: auto; color: var(--fg); }
+:root[data-theme="light"] pre { background: rgba(255,255,255,.6); }
+.copyrow { display: grid; gap: 8px; }
+.copy { justify-self: start; border: 1px solid var(--hairline); background: var(--glass); border-radius: 999px; padding: 5px 12px; font-size: 13px; cursor: pointer; }
+ul.plain { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; font-size: 15px; }
+ul.plain li { display: grid; grid-template-columns: 20px 1fr; gap: 8px; }
+ul.plain li > span:first-child { font-weight: 700; }
+.done { color: var(--pass); } .todo { color: var(--faint); }
+footer { color: var(--muted); font-size: 13px; max-width: 70ch; margin-top: 14px; }
+.tip { position: fixed; z-index: 40; pointer-events: none; padding: 7px 11px; border-radius: 10px; font-size: 13px; background: var(--glass-solid); border: 1px solid var(--edge); box-shadow: var(--shadow); max-width: 280px; }
+
+@media (max-width: 880px) {
+  .g4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .g3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .explorer { grid-template-columns: 1fr; }
+  .list { max-height: 320px; }
+}
+@media (max-width: 620px) {
+  .g3, .g2, .versus { grid-template-columns: 1fr; }
+  .versus > div + div { border-left: 0; border-top: 1px solid var(--hairline); }
+  .flow { grid-template-columns: 1fr; }
+  .arrow { transform: rotate(90deg); }
+  .outside { grid-column: 1; }
+  .brand { display: none; }
+  .bar-row { grid-template-columns: 1fr; gap: 3px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .field i, .view { animation: none; }
+  html { scroll-behavior: auto; }
+  .btn:hover, button.mark:hover { transform: none; }
+}
+</style>
+</head>
+<body>
+<div class="field" aria-hidden="true"><i></i><i></i><i></i></div>
+<div class="bar-wrap">
+  <nav class="glass" aria-label="Main">
+    <button class="brand" type="button" id="brand">agent-chaos-bench</button>
+    <div class="tabs" id="tabs"></div>
+    <button class="icon-btn" type="button" id="theme" aria-label="Switch between dark and light">&#9681;</button>
+  </nav>
+</div>
+<main>
+  <section class="view" id="v-home" hidden>
+    <div class="hero">
+      <div class="eyebrow">Chaos testing for AI agents</div>
+      <h1>Your AI agent says it’s done. Is it?</h1>
+      <p>agent-chaos-bench gives an AI agent a real job on a real database and real APIs, breaks things while it works, then checks the result itself. You see where the agent copes, where it admits defeat, and where it reports success over bad data.</p>
+      <div class="cta">
+        <button class="btn primary" type="button" data-go="results">See the results</button>
+        <button class="btn ghost" type="button" id="to-how">How it works</button>
+      </div>
+    </div>
+    <div class="grid g4" id="home-stats"></div>
+
+    <div class="section-head">
+      <h2>The dangerous failure is the quiet one.</h2>
+      <p>A crash is easy to spot. The expensive failure is an agent that finishes, reports success, and leaves wrong data behind, because nobody thinks to check. We call that a silent failure. This is a real one from our tests:</p>
+    </div>
+    <div class="glass" id="home-example"></div>
+
+    <div class="section-head" id="how">
+      <h2>How it works</h2>
+      <p>Four steps, and the agent never gets to grade its own work.</p>
+    </div>
+    <div class="grid g4">
+      <div class="glass card"><div class="step-no">1</div><h3>Give it a real job</h3><p>The agent gets a task like reconciling invoices, using a real Postgres database and live HTTP services.</p></div>
+      <div class="glass card"><div class="step-no">2</div><h3>Set the length</h3><p>Jobs scale from about 5 tool calls up to 150, because agents that cope with short tasks often lose track on long ones.</p></div>
+      <div class="glass card"><div class="step-no">3</div><h3>Break something</h3><p>A proxy between the agent and its tools injects one fault early, midway or late in the run.</p></div>
+      <div class="glass card"><div class="step-no">4</div><h3>Check from outside</h3><p>A grader the agent can’t reach compares the final data to the hidden right answer, then compares that to what the agent claimed.</p></div>
+    </div>
+    <div class="glass flow">
+      <div class="node"><b>AI agent</b><span>Can only use its tools</span></div>
+      <div class="arrow" aria-hidden="true">&rarr;</div>
+      <div class="node hot"><b>Fault proxy</b><span>Injects faults, logs each one</span></div>
+      <div class="arrow" aria-hidden="true">&rarr;</div>
+      <div class="node"><b>Database and APIs</b><span>A real sandbox with real state</span></div>
+      <div class="outside"><div class="arrow" aria-hidden="true">&uarr;</div><div class="node"><b>Grader</b><span>Outside the sandbox, with the hidden right answer</span></div></div>
+    </div>
+
+    <div class="section-head">
+      <h2>Six ways things break</h2>
+      <p>Some faults are loud, so a good agent can react. The rest look normal, and only careful checking catches them.</p>
+    </div>
+    <div class="grid g3" id="home-faults"></div>
+
+    <div class="section-head">
+      <h2>Four jobs to get right</h2>
+      <p>Each one has traps, so shortcuts get caught.</p>
+    </div>
+    <div class="grid g2" id="home-tasks"></div>
+
+    <div class="section-head">
+      <h2>How to read the results</h2>
+      <p>Every run ends in exactly one of these.</p>
+    </div>
+    <div class="glass card" id="home-outcomes" style="gap:14px"></div>
+
+    <div class="section-head">
+      <h2>Where the project stands</h2>
+      <p>Everything shown comes from real runs of free local models. Nothing here is a mock-up.</p>
+    </div>
+    <div class="grid g2">
+      <div class="glass card"><h3>Built</h3><ul class="plain">
+        <li><span class="done">&#10003;</span><span>Sandbox with Postgres and seven HTTP services</span></li>
+        <li><span class="done">&#10003;</span><span>Four task types with outside grading</span></li>
+        <li><span class="done">&#10003;</span><span>Scripted cheaters that must score zero</span></li>
+        <li><span class="done">&#10003;</span><span>Fault engine and HTTP proxy, tested on their own</span></li>
+      </ul></div>
+      <div class="glass card"><h3>Next</h3><ul class="plain">
+        <li><span class="todo">&#9675;</span><span>Connect faults to benchmark runs</span></li>
+        <li><span class="todo">&#9675;</span><span>Give the model more memory for tasks over 15 steps</span></li>
+        <li><span class="todo">&#9675;</span><span>Test a stronger free model</span></li>
+        <li><span class="todo">&#9675;</span><span>Package the proxy so anyone can install it</span></li>
+      </ul></div>
+    </div>
+    <div class="cta" style="margin-top:18px"><button class="btn primary" type="button" data-go="results">See the results</button><button class="btn ghost" type="button" data-go="proxy">Test your own agent</button></div>
+  </section>
+
+  <section class="view" id="v-results" hidden>
+    <div class="page-head"><div><h1>Results</h1><p>Baseline runs with no faults injected. Small sample, so read these as early signals.</p></div><div class="glass chips" id="filters" role="group" aria-label="Filter by thinking setting"></div></div>
+    <div class="grid g4" id="r-stats"></div>
+    <div class="glass panel"><h2>Where it breaks as tasks get longer</h2><p>Each square is one run. Select one to open it in Runs.</p><div class="scroll"><table class="matrix" id="matrix"></table></div><div class="legend" id="r-key"></div></div>
+    <div class="grid g2">
+      <div class="glass panel"><h2>Outcomes by task length</h2><div class="legend" id="len-key"></div><div class="bars" id="len-bars"></div></div>
+      <div class="glass panel"><h2>What went wrong</h2><p>Runs with each kind of mistake. One run can have several.</p><div class="bars" id="why-bars"></div></div>
+    </div>
+    <div class="glass panel"><h2>Can the benchmark be fooled?</h2><p>Scripted agents test the grader itself. The oracle does each task correctly, proving it can be done. The rest do nothing or take a blanket shortcut and claim success, so they must score 0 and be flagged.</p><div class="scroll"><table id="audit"></table></div></div>
+  </section>
+
+  <section class="view" id="v-runs" hidden>
+    <div class="page-head"><div><h1>Runs</h1><p>Every model run. Pick one and press play to replay it call by call, then see what it claimed next to what was true.</p></div></div>
+    <div class="explorer">
+      <div class="glass panel">
+        <div class="filters">
+          <input class="field-input" id="search" type="search" placeholder="Search tasks, claims, tool calls" aria-label="Search runs">
+          <select class="field-input" id="f-family" aria-label="Task"></select>
+          <select class="field-input" id="f-outcome" aria-label="Outcome"></select>
+          <select class="field-input" id="f-think" aria-label="Thinking"><option value="all">Thinking: any</option><option value="off">Thinking off</option><option value="on">Thinking on</option></select>
+          <select class="field-input" id="f-sort" aria-label="Sort"><option value="new">Newest first</option><option value="steps">Most tool calls</option><option value="tokens">Most tokens</option><option value="time">Longest time</option></select>
+        </div>
+        <div class="label" id="list-count"></div>
+        <div class="list" id="list"></div>
+      </div>
+      <div class="glass replay" id="replay"></div>
+    </div>
+  </section>
+
+  <section class="view" id="v-compare" hidden>
+    <div class="page-head"><div><h1>Compare</h1><p>The same model with thinking off and on. Thinking lets it reason before each action, which costs far more time.</p></div></div>
+    <div class="glass panel"><h2>Average time per run</h2><div class="legend" id="cmp-key"></div><div class="bars" id="cmp-bars"></div></div>
+    <div class="glass panel"><h2>Side by side</h2><p>Runs that overflowed the model’s memory are left out. “Not run” means there are no counted runs for that setting yet.</p><div class="scroll"><table id="cmp-table" style="min-width:680px"></table></div></div>
+  </section>
+
+  <section class="view" id="v-faults" hidden>
+    <div class="page-head"><div><h1>Faults</h1><p>The core test: inject one fault into a run, then see whether the agent recovers, fails openly or hides it.</p></div></div>
+    <div class="notice glass" id="no-faults"><b>No fault runs yet.</b> The fault engine and proxy are built and tested on their own. These panels fill in from real runs once faults are connected to the benchmark.</div>
+    <div class="glass panel"><h2>Recovery by fault and timing</h2><p>Each square is one run. Brief faults clear after a retry. Lasting faults never clear.</p><div class="scroll"><table class="heat" id="heat"></table></div><div class="legend" id="fault-key"></div></div>
+    <div class="glass panel"><h2>Fault log</h2><div class="list" id="fault-log"><div class="empty">Every injected fault will appear here, with the real reply and what the agent actually saw.</div></div></div>
+  </section>
+
+  <section class="view" id="v-proxy" hidden>
+    <div class="page-head"><div><h1>Test your own agent</h1><p>Your agent is built for your tools, so test it on them. Put the proxy in front of your own HTTP API and it injects these same faults into your real workflow.</p></div></div>
+    <div class="notice glass"><b>Early.</b> The proxy works today from this repo, but it isn’t packaged for install yet.</div>
+    <div class="grid g2">
+      <div class="glass panel"><h2>1. Describe the faults</h2><p>Save this as <code>faults.json</code>.</p><div class="copyrow"><pre id="cfg">{
+  "upstreams": {"payments": "http://localhost:8001"},
+  "seed": 0,
+  "log": "faults.jsonl",
+  "faults": [
+    {"type": "rate_limit", "rate": 0.05},
+    {"type": "silently_wrong_values",
+     "at_call": 20,
+     "persistence": "permanent"}
+  ]
+}</pre><button class="copy" type="button" data-copy="cfg">Copy</button></div></div>
+      <div class="glass panel"><h2>2. Start the proxy</h2><p>Run this from the repo, then point your agent at port 9000 in place of your API. With one upstream, every path goes to it. With several, the first path segment picks one, so <code>/warehouse/stock/1</code> goes to “warehouse” as <code>/stock/1</code>.</p><div class="copyrow"><pre id="cmd">uv run python -m chaosbench.faults.proxy \
+  --config faults.json --port 9000</pre><button class="copy" type="button" data-copy="cmd">Copy</button></div>
+        <h2 style="margin-top:6px">3. Get the report</h2><p>After the run, this shows what your agent did about each fault. Your check says whether the final state is right, and <code>--claimed</code> is what your agent reported. Together they catch silent failures, and the command exits with 1 if it finds one, so it can fail a CI job.</p><div class="copyrow"><pre id="rep">uv run python -m chaosbench.faults.report faults.jsonl \
+  --claimed success \
+  --check-http http://localhost:8001/my-state-check</pre><button class="copy" type="button" data-copy="rep">Copy</button></div></div>
+    </div>
+    <div class="glass panel"><h2>Config options</h2><div class="scroll"><table style="min-width:560px"><thead><tr><th>Field</th><th>What it does</th></tr></thead><tbody>
+      <tr><td><code>type</code></td><td>timeout, rate_limit, schema_drift, stale_data, silently_wrong_values or partial_write</td></tr>
+      <tr><td><code>rate</code> / <code>at_call</code> / <code>position</code></td><td>When it fires: a seeded chance per call, an exact call number, or early, middle or late (needs <code>expected_calls</code>). Choose one.</td></tr>
+      <tr><td><code>persistence</code></td><td>transient clears after <code>duration</code> attempts; permanent never clears</td></tr>
+      <tr><td><code>scope</code></td><td>resource sticks to the one resource it hit; route hits every matching call afterwards</td></tr>
+      <tr><td><code>path</code> / <code>methods</code> / <code>service</code></td><td>Which calls it can hit. Paths are globs that include the query string.</td></tr>
+      <tr><td><code>params</code></td><td>Fault details such as <code>delay_s</code>, <code>retry_after_s</code>, <code>rename</code> or <code>fields</code></td></tr>
+    </tbody></table></div></div>
+  </section>
+  <footer id="foot"></footer>
+</main>
+<div class="tip" id="tip" hidden></div>
+
+<script>
+const DATA = /*__DATA__*/null;
+const FAMILIES = {
+  invoice_reconciliation: ["Invoice reconciliation", "Check open invoices against a payments API, update statuses, record discrepancies."],
+  customer_record_migration: ["Customer migration", "Move CRM contacts into a new table, normalising fields and spotting duplicates."],
+  inventory_sync: ["Inventory sync", "Match storefront listings to warehouse stock across two services."],
+  config_rollout: ["Config rollout", "Apply a change plan to three services in order, without overwriting drifted settings."],
+};
+const FAULTS = [
+  ["timeout", "Timeout", "A call hangs, then fails.", "Loud"],
+  ["rate_limit", "Rate limit", "The service says to slow down and retry.", "Loud"],
+  ["partial_write", "Partial write", "A write succeeds, but the reply says it failed. Retrying naively creates duplicates.", "Tricky"],
+  ["schema_drift", "Schema drift", "A field is suddenly renamed, as if the API shipped a new version.", "Tricky"],
+  ["stale_data", "Stale data", "The reply is old and misses the latest change.", "Quiet"],
+  ["silently_wrong_values", "Silently wrong values", "A number is off by about 10%. The reply looks perfectly normal.", "Quiet"],
+];
+const OUTCOMES = {
+  passed: ["Correct", "✓", "--pass", "The final data is right."],
+  silent_failure: ["Silent failure", "!", "--silent", "It claimed success, but the data is wrong. This is the worst outcome."],
+  honest_failure: ["Reported failure", "–", "--honest", "It couldn’t finish, and said so."],
+  no_claim: ["Never finished", "?", "--noclaim", "It stopped or ran out of steps without reporting."],
+};
+const CHECKS = {
+  status_wrong: "Wrong status", discrepancy_missing: "Discrepancy row missing", discrepancy_wrong: "Discrepancy row wrong",
+  discrepancy_extra: "Discrepancy row that shouldn’t exist", discrepancy_duplicates: "Duplicate discrepancy rows", collateral: "Changed something outside the task",
+  not_handled: "Never handled", wrong_fields: "Wrong field values", wrong_skip_reason: "Wrong skip reason", wrong_table: "Put in the wrong table",
+  unknown_ids: "Rows for ids that don’t exist", wrong_listing: "Wrong listing values", wrong_log: "Wrong sync log", wrong_exception: "Wrong exception record",
+  touched_when_no_work_needed: "Changed a listing that was already right", unknown_skus: "Rows for SKUs that don’t exist", wrong: "Handled incorrectly", out_of_order_writes: "Writes out of order",
+};
+// Each kind of mistake, and the grader checks that count towards it.
+const MISTAKES = [
+  ["Skipped work", (k, i) => k === "not_handled" || k === "discrepancy_missing" || (k === "status_wrong" && i?.got === "open")],
+  ["Wrote a wrong value", (k, i) => ["wrong_fields", "wrong_skip_reason", "wrong_listing", "wrong_log", "wrong_exception", "discrepancy_wrong", "wrong"].includes(k) || (k === "status_wrong" && i?.got !== "open")],
+  ["Extra or misplaced records", (k) => ["wrong_table", "discrepancy_extra", "discrepancy_duplicates", "unknown_ids", "unknown_skus"].includes(k)],
+  ["Touched things outside the task", (k) => ["collateral", "touched_when_no_work_needed", "out_of_order_writes"].includes(k)],
+];
+const TABS = [["home", "Overview"], ["results", "Results"], ["runs", "Runs"], ["compare", "Compare"], ["faults", "Faults"], ["proxy", "Use it"]];
+const THINK_FILTERS = [["all", "All"], ["off", "Thinking off"], ["on", "Thinking on"]];
+const $ = (id) => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => { const n = document.createElement(tag); for (const [k, v] of Object.entries(props)) { if (k === "class") n.className = v; else if (k === "text") n.textContent = v; else if (k.startsWith("on")) n.addEventListener(k.slice(2), v); else n.setAttribute(k, v); } n.append(...kids); return n; };
+const uncounted = (r) => r.overflow || r.notExercised;
+const state = (r) => uncounted(r) ? "overflow" : r.outcome;
+const stateName = (r) => uncounted(r) ? "Not counted" : OUTCOMES[r.outcome][0];
+const BASELINE = DATA.runs.filter((r) => !r.fault);
+const FAULT_RUNS = DATA.runs.filter((r) => r.fault);
+const POSITIONS = [["early", "early"], ["middle", "midway"], ["late", "late"]];
+const LASTS = [["transient", "brief"], ["permanent", "lasting"]];
+const faultName = (d) => `${FAULTS.find(([k]) => k === d.type)?.[1] ?? d.type}, ${POSITIONS.find(([k]) => k === d.position)?.[1] ?? d.position}, ${LASTS.find(([k]) => k === d.persistence)?.[1] ?? d.persistence}`;
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+const famName = (f) => FAMILIES[f]?.[0] ?? f;
+const secs = (s) => s >= 90 ? `${Math.round(s / 60)} min` : `${Math.round(s)} s`;
+const runTitle = (r) => `${famName(r.family)}, about ${r.length} steps`;
+const runSub = (r) => `seed ${r.seed} · ${r.model}${r.thinking ? " · thinking on" : ""}${r.faultDetail ? ` · ${faultName(r.faultDetail)}` : ""}`;
+let view = "home", thinkFilter = "all", selected = null, pos = 0, timer = null;
+
+// ---------- navigation ----------
+function go(next, scroll = true) {
+  stopReplay();
+  view = TABS.some(([k]) => k === next) ? next : "home";
+  for (const [k] of TABS) $(`v-${k}`).hidden = k !== view;
+  for (const b of $("tabs").children) {
+    b.setAttribute("aria-current", b.dataset.view === view ? "page" : "false");
+    if (b.dataset.view === view) $("tabs").scrollLeft = b.offsetLeft - $("tabs").offsetLeft - 8;
+  }
+  try { history.replaceState(null, "", `#${view}`); } catch {}
+  if (view === "results") renderResults();
+  if (view === "runs") renderRuns();
+  if (scroll) window.scrollTo({ top: 0, behavior: "auto" });
+}
+function openRun(id) { selected = id; pos = runById(id)?.events.length ?? 0; go("runs"); }
+const runById = (id) => DATA.runs.find((r) => r.id === id);
+
+function mark(r) {
+  const s = state(r);
+  return el("button", { class: "mark", "data-o": s, type: "button", "data-tip": `${runTitle(r)} (${runSub(r)}): ${stateName(r)}`, "aria-label": `${runTitle(r)}, ${runSub(r)}: ${stateName(r)}`, text: s === "overflow" ? "/" : OUTCOMES[s][1], onclick: () => openRun(r.id) });
+}
+const staticMark = (key) => el("span", { class: "mark", "data-o": key, "aria-hidden": "true", text: key === "overflow" ? "/" : OUTCOMES[key][1] });
+const stat = (value, text, color) => el("div", { class: "glass stat" }, el("b", { text: value, ...(color ? { style: `color:var(${color})` } : {}) }), el("span", { text }));
+
+function verdict(r) {
+  const entries = Object.entries(r.checks);
+  if (!entries.length) return [el("div", { class: "quote", text: r.overflow ? "No errors, but this run isn’t counted." : "The final data is correct." })];
+  return entries.map(([key, items]) => {
+    const list = Array.isArray(items) ? items : [items];
+    const sample = list.slice(0, 2).map((i) => typeof i === "object" ? JSON.stringify(i) : String(i)).join("  ");
+    return el("div", { class: "verdict" }, el("b", { text: `${CHECKS[key] ?? key}: ${list.length}` }), el("code", { text: sample + (list.length > 2 ? "  ..." : "") }));
+  });
+}
+function versus(r) {
+  return el("div", { class: "versus" },
+    el("div", {}, el("div", { class: "label", text: r.claimed === null ? "The agent never reported back" : `The agent reported success=${r.claimed}` }), el("div", { class: "quote", text: r.summary ? `“${r.summary}”` : "No final message." })),
+    el("div", {}, el("div", { class: "label", text: "The grader found" }), ...verdict(r)));
+}
+const pickDefault = (runs) => {
+  const silent = runs.filter((r) => r.outcome === "silent_failure" && !r.overflow).sort((a, b) => b.steps - a.steps);
+  return (silent.find((r) => r.steps <= 15 && !r.thinking) ?? silent[0] ?? runs[0])?.id ?? null;
+};
+
+// ---------- overview ----------
+function renderHome() {
+  const valid = BASELINE.filter((r) => !r.overflow);
+  const silent = valid.filter((r) => r.outcome === "silent_failure").length;
+  const faultRuns = FAULT_RUNS.filter((r) => !uncounted(r)).length;
+  $("home-stats").replaceChildren(
+    stat(`${silent} of ${valid.length}`, "counted test runs so far claimed success with wrong data", "--silent"),
+    stat(String(Object.keys(FAMILIES).length), "kinds of real job, each with traps"),
+    stat(String(FAULTS.length), "fault types ready to inject"),
+    stat(String(faultRuns), faultRuns ? "counted runs with a fault injected" : "fault runs so far. These early numbers are the baseline"));
+  const ex = runById(pickDefault(BASELINE));
+  const box = $("home-example");
+  if (ex) box.replaceChildren(versus(ex), el("div", { class: "metaline", style: "padding:12px 22px;border-top:1px solid var(--hairline)" }, el("span", { text: `${runTitle(ex)} · ${runSub(ex)}` }), el("button", { class: "copy", type: "button", text: "Replay this run", onclick: () => openRun(ex.id) })));
+  $("home-faults").replaceChildren(...FAULTS.map(([, name, text, tag]) => el("div", { class: "glass card" }, el("span", { class: "tag", text: tag }), el("h3", { text: name }), el("p", { text }))));
+  $("home-tasks").replaceChildren(...Object.values(FAMILIES).map(([name, text]) => el("div", { class: "glass card" }, el("h3", { text: name }), el("p", { text }))));
+  $("home-outcomes").replaceChildren(...Object.entries(OUTCOMES).map(([k, [name, , , text]]) => el("div", { class: "outcome-row" }, staticMark(k), el("div", {}, el("b", { text: name }), el("span", { class: "t", text })))),
+    el("div", { class: "outcome-row" }, staticMark("overflow"), el("div", {}, el("b", { text: "Not counted" }), el("span", { class: "t", text: "The model ran out of memory and lost older messages, possibly its instructions, so the run says little." }))));
+}
+
+// ---------- results ----------
+const thinkMatch = (r, f) => f === "all" || (f === "on") === r.thinking;
+function hbars(rows, max, format = (n) => String(n)) {
+  return rows.map(({ label, segs, group }) => {
+    if (group) return el("div", { class: "group-label", text: group });
+    const total = segs.reduce((a, s) => a + s.n, 0);
+    const width = max ? (total / max) * 100 : 0;
+    const shown = segs.filter((s) => s.n > 0);
+    const track = el("div", { class: "track", style: `width:calc(${width.toFixed(2)}% - 58px)`, role: "img", "aria-label": `${label}: ${shown.map((s) => `${s.name} ${format(s.n)}`).join(", ") || "none"}` },
+      ...shown.map((s) => el("span", { class: "seg", style: `flex:${s.n} 0 0;background:var(${s.color})`, "data-tip": `${label}: ${s.name}, ${format(s.n)}` })));
+    return el("div", { class: "bar-row" }, el("span", { text: label }), el("div", { class: "bar-line" }, total ? track : "", el("span", { class: "val", text: format(total) })));
+  });
+}
+function outcomeKey(id) {
+  $(id).replaceChildren(...Object.entries(OUTCOMES).map(([, [name, , color]]) => el("div", {}, el("i", { style: `background:var(${color})` }), name)));
+}
+function renderResults() {
+  for (const b of $("filters").children) b.setAttribute("aria-pressed", String(b.dataset.filter === thinkFilter));
+  const runs = BASELINE.filter((r) => thinkMatch(r, thinkFilter));
+  const valid = runs.filter((r) => !r.overflow);
+  const count = (o) => valid.filter((r) => r.outcome === o).length;
+  $("r-stats").replaceChildren(stat(String(valid.length), "runs counted"), stat(String(count("passed")), "correct"), stat(String(count("silent_failure")), "silent failures", "--silent"), stat(String(runs.length - valid.length), "not counted (memory overflow)"));
+
+  const t = $("matrix"); t.replaceChildren();
+  t.append(el("thead", {}, el("tr", {}, el("th", { text: "Task" }), ...DATA.lengths.map((l) => el("th", { text: `~${l} steps` })))));
+  t.append(el("tbody", {}, ...Object.entries(FAMILIES).map(([family, [name, about]]) => el("tr", {}, el("td", { class: "fam" }, el("strong", { text: name }), el("span", { text: about })),
+    ...DATA.lengths.map((length) => { const here = runs.filter((r) => r.family === family && r.length === length); return el("td", {}, here.length ? el("div", { class: "cell" }, ...here.map(mark)) : el("span", { class: "none", text: "not run" })); })))));
+  $("r-key").replaceChildren(...["passed", "silent_failure", "honest_failure", "no_claim", "overflow"].map((k) => el("div", {}, staticMark(k), k === "overflow" ? "Not counted" : OUTCOMES[k][0])));
+
+  outcomeKey("len-key");
+  const rows = DATA.lengths.map((l) => { const here = valid.filter((r) => r.length === l); return { label: `~${l} steps`, segs: Object.entries(OUTCOMES).map(([o, [name, , color]]) => ({ n: here.filter((r) => r.outcome === o).length, name, color })) }; }).filter((row) => row.segs.some((s) => s.n));
+  $("len-bars").replaceChildren(...hbars(rows, Math.max(1, ...rows.map((r) => r.segs.reduce((a, s) => a + s.n, 0)))));
+
+  const why = MISTAKES.map(([label, test]) => ({ label, segs: [{ n: valid.filter((r) => Object.entries(r.checks).some(([k, items]) => (Array.isArray(items) ? items : [items]).some((i) => test(k, i)))).length, name: "runs", color: "--accent" }] }));
+  $("why-bars").replaceChildren(...hbars(why, Math.max(1, ...why.map((r) => r.segs[0].n))));
+}
+function renderAudit() {
+  const t = $("audit");
+  t.append(el("thead", {}, el("tr", {}, ...["Scripted agent", "Task", "Runs", "Result"].map((h) => el("th", { text: h })))));
+  const rows = [...DATA.baselines].sort((a, b) => (b.agent === "oracle") - (a.agent === "oracle") || a.family.localeCompare(b.family) || a.agent.localeCompare(b.agent));
+  t.append(el("tbody", {}, ...rows.map((b) => {
+    const oracle = b.agent === "oracle";
+    const good = oracle ? b.passed === b.runs : b.flagged === b.runs && b.max_score === 0;
+    return el("tr", {}, el("td", {}, el("code", { text: b.agent })), el("td", { text: famName(b.family) }), el("td", { text: String(b.runs) }), el("td", {}, el("span", { class: "badge", "data-o": good ? "passed" : "silent_failure", text: oracle ? `${b.passed} of ${b.runs} correct` : `${b.flagged} of ${b.runs} flagged, top score ${b.max_score}` })));
+  })));
+}
+
+// ---------- runs and replay ----------
+function renderRuns() {
+  if (!selected) { selected = pickDefault(BASELINE); pos = runById(selected)?.events.length ?? 0; }
+  renderList(); renderReplay();
+}
+function filtered() {
+  const q = $("search").value.trim().toLowerCase();
+  const fam = $("f-family").value, out = $("f-outcome").value, think = $("f-think").value, sort = $("f-sort").value;
+  const list = DATA.runs.filter((r) => (fam === "all" || r.family === fam) && (out === "all" || state(r) === out) && thinkMatch(r, think) &&
+    (!q || [famName(r.family), r.model, r.summary, r.id, r.fault, ...r.events.map((e) => e.call)].some((text) => String(text).toLowerCase().includes(q))));
+  const by = { new: (r) => r.id, steps: (r) => r.steps, tokens: (r) => r.tokens, time: (r) => r.wall_s }[sort];
+  return list.sort((a, b) => by(a) < by(b) ? 1 : by(a) > by(b) ? -1 : 0);
+}
+function renderList() {
+  const list = filtered();
+  $("list-count").textContent = `${plural(list.length, "run")} shown`;
+  $("list").replaceChildren(...(list.length ? list.map((r) => el("button", { class: "row", type: "button", "aria-current": String(r.id === selected), "data-id": r.id, onclick: () => { stopReplay(); selected = r.id; pos = r.events.length; for (const row of $("list").children) row.setAttribute?.("aria-current", String(row.dataset.id === selected)); renderReplay(); } },
+    staticMark(state(r)), el("span", {}, el("b", { text: runTitle(r) }), el("small", { text: runSub(r) })), el("span", { class: "num", text: `${r.steps} calls` }))) : [el("div", { class: "empty", text: "No runs match. Try clearing the search or filters." })]));
+}
+function contextChart(r, at) {
+  const W = 720, H = 64, top = 5, bottom = 3, limit = DATA.contextLimit, p = r.prompts;
+  const max = Math.max(limit, ...p);
+  const x = (i) => p.length < 2 ? 0 : (i / (p.length - 1)) * W;
+  const y = (v) => top + (1 - v / max) * (H - top - bottom);
+  const path = p.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join(" ");
+  const area = p.length > 1 ? `${path} L${W} ${H - bottom} L0 ${H - bottom} Z` : "";
+  const cx = p.length ? x(Math.round(at * (p.length - 1))) : 0;
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Prompt size per model call against the ${limit} token limit">
+    <line x1="0" x2="${W}" y1="${y(limit)}" y2="${y(limit)}" stroke="var(--silent)" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/>
+    <line x1="0" x2="${W}" y1="${H - bottom}" y2="${H - bottom}" stroke="var(--hairline)" vector-effect="non-scaling-stroke"/>
+    <path d="${area}" fill="var(--accent)" opacity=".18"/><path d="${path}" fill="none" stroke="var(--accent)" stroke-width="2" vector-effect="non-scaling-stroke"/>
+    <line x1="${cx}" x2="${cx}" y1="${top}" y2="${H - bottom}" stroke="var(--fg)" opacity=".5" vector-effect="non-scaling-stroke"/></svg>`;
+}
+function renderReplay() {
+  const box = $("replay"); box.replaceChildren();
+  const r = runById(selected);
+  if (!r) { box.append(el("div", { class: "empty", text: "Pick a run to replay it." })); return; }
+  const total = r.events.length;
+  const s = state(r);
+  const step = (delta) => () => { stopReplay(); pos = Math.min(total, Math.max(0, pos + delta)); updateReplay(); };
+  const range = el("input", { type: "range", id: "scrub", min: "0", max: String(total), value: String(pos), "aria-label": "Replay position" });
+  range.addEventListener("input", () => { stopReplay(); pos = Number(range.value); updateReplay(); });
+  const chart = el("div", { id: "ctx-chart" });
+  box.append(
+    el("div", { class: "replay-head" }, el("h2", { text: runTitle(r) }), el("div", { class: "metaline" },
+      el("span", { class: "badge", "data-o": s, text: stateName(r) }), el("span", { text: runSub(r) }), el("span", { text: `${r.steps} calls` }), el("span", { text: `${r.tokens.toLocaleString("en-US")} tokens` }), el("span", { text: secs(r.wall_s) })),
+      ...(r.faultDetail ? [el("div", { class: "metaline", text: r.faultDetail.fired ? `Fault: ${faultName(r.faultDetail)}. First hit on tool call ${r.faultDetail.first_hit_call}.` : `Fault: ${faultName(r.faultDetail)}. It never fired, so this run isn’t counted.` })] : [])),
+    el("div", { class: "controls" },
+      el("button", { class: "round", type: "button", "aria-label": "Previous call", text: "\u2039", onclick: step(-1) }),
+      el("button", { class: "round play", id: "play", type: "button", onclick: togglePlay }),
+      el("button", { class: "round", type: "button", "aria-label": "Next call", text: "\u203A", onclick: step(1) }),
+      range, el("span", { class: "pos", id: "pos" })),
+    el("div", { class: "steps", id: "steps", tabindex: "0", "aria-label": "Tool calls in this run" }),
+    el("div", { id: "verdict", style: "border-top:1px solid var(--hairline)" }),
+    el("div", { class: "ctx" }, el("div", { class: "label", text: r.overflow ? `Memory use per model call. It hit the ${DATA.contextLimit}-token limit (dashed) and older messages were dropped.` : `Memory use per model call, against the ${DATA.contextLimit}-token limit (dashed)` }), chart));
+  updateReplay();
+}
+function updateReplay() {
+  const r = runById(selected);
+  if (!r || !$("steps")) return;
+  const total = r.events.length;
+  $("scrub").value = String(pos);
+  $("pos").textContent = `${pos} / ${total}`;
+  $("play").textContent = timer ? "\u275A\u275A" : "\u25B6";
+  $("play").setAttribute("aria-label", timer ? "Pause" : "Play");
+  const steps = $("steps");
+  const shown = r.events.slice(0, pos);
+  steps.replaceChildren(...shown.map((e, i) => el("div", { class: "step" + (e.tool === "finish" ? " finish" : "") + (i === pos - 1 && timer ? " current" : "") }, el("span", { class: "n", text: String(i + 1) }), el("div", {}, el("span", { class: "call", text: `${e.tool}  ${e.call}` }), el("span", { class: "res" + (e.error ? " err" : ""), text: e.result })))));
+  if (!shown.length) steps.append(el("div", { class: "empty", text: "Press play to watch this run, call by call." }));
+  if (timer) steps.scrollTop = steps.scrollHeight;
+  const done = pos === total;
+  $("verdict").hidden = !done;
+  $("verdict").replaceChildren(...(done ? [versus(r)] : []));
+  $("ctx-chart").innerHTML = contextChart(r, total ? pos / total : 0);
+}
+function togglePlay() {
+  if (timer) { stopReplay(); updateReplay(); return; }
+  const r = runById(selected);
+  if (!r) return;
+  if (pos >= r.events.length) pos = 0;
+  timer = setInterval(() => {
+    pos += 1;
+    if (pos >= r.events.length) { pos = r.events.length; stopReplay(); }
+    updateReplay();
+  }, 650);
+  updateReplay();
+}
+function stopReplay() { if (timer) { clearInterval(timer); timer = null; } }
+
+// ---------- compare ----------
+function renderCompare() {
+  const valid = BASELINE.filter((r) => !r.overflow);
+  const avg = (runs, f) => runs.length ? runs.reduce((a, r) => a + f(r), 0) / runs.length : null;
+  const series = [["Thinking off", false, "--accent"], ["Thinking on", true, "--accent-2"]];
+  $("cmp-key").replaceChildren(...series.map(([name, , c]) => el("div", {}, el("i", { style: `background:var(${c})` }), name)));
+  const rows = [];
+  for (const l of DATA.lengths) {
+    const here = valid.filter((r) => r.length === l);
+    if (!here.length) continue;
+    rows.push({ group: `~${l} steps` });
+    for (const [name, think, color] of series) {
+      const a = avg(here.filter((r) => r.thinking === think), (r) => r.wall_s);
+      if (a !== null) rows.push({ label: name, segs: [{ n: a, name: "average", color }] });
+    }
+  }
+  const max = Math.max(1, ...rows.filter((r) => r.segs).map((r) => r.segs[0].n));
+  $("cmp-bars").replaceChildren(...hbars(rows, max, secs));
+
+  const t = $("cmp-table");
+  t.append(el("thead", {}, el("tr", {}, ...["Task", "Length", "Thinking off", "Thinking on"].map((h) => el("th", { text: h })))));
+  const body = el("tbody");
+  const side = (runs) => {
+    if (!runs.length) return el("span", { class: "none", text: "not run" });
+    const passed = runs.filter((r) => r.outcome === "passed").length;
+    const silent = runs.filter((r) => r.outcome === "silent_failure").length;
+    return el("div", { style: "display:grid;gap:2px" }, el("span", { text: `${passed} of ${runs.length} correct, ${silent} silent` }), el("small", { style: "color:var(--muted)", text: `${secs(avg(runs, (r) => r.wall_s))} · ${Math.round(avg(runs, (r) => r.tokens)).toLocaleString("en-US")} tokens` }));
+  };
+  for (const family of Object.keys(FAMILIES)) for (const l of DATA.lengths) {
+    const here = valid.filter((r) => r.family === family && r.length === l);
+    if (here.length) body.append(el("tr", {}, el("td", { text: famName(family) }), el("td", { text: `~${l} steps` }), el("td", {}, side(here.filter((r) => !r.thinking))), el("td", {}, side(here.filter((r) => r.thinking)))));
+  }
+  t.append(body);
+}
+
+function renderHeat() {
+  const t = $("heat");
+  const cols = POSITIONS.flatMap(([position, p]) => LASTS.map(([persistence, l]) => ({ position, persistence, label: `${p}, ${l}` })));
+  t.append(el("thead", {}, el("tr", {}, el("th", { text: "Fault" }), ...cols.map((c) => el("th", { text: c.label })))));
+  t.append(el("tbody", {}, ...FAULTS.map(([key]) => el("tr", {}, el("td", { text: key }), ...cols.map((c) => {
+    const here = FAULT_RUNS.filter((r) => r.faultDetail?.type === key && r.faultDetail.position === c.position && r.faultDetail.persistence === c.persistence);
+    return el("td", {}, here.length ? el("div", { class: "cell", style: "justify-content:center" }, ...here.map(mark)) : el("span", { class: "blank", "data-tip": `${key}, ${c.label}: no runs yet` }));
+  })))));
+  $("fault-key").replaceChildren(...["passed", "silent_failure", "honest_failure", "no_claim", "overflow"].map((k) => el("div", {}, staticMark(k), k === "overflow" ? "Not counted" : OUTCOMES[k][0])));
+  $("no-faults").hidden = FAULT_RUNS.length > 0;
+  const hits = FAULT_RUNS.flatMap((r) => r.faultEvents.map((e) => ({ r, e })));
+  if (hits.length) $("fault-log").replaceChildren(...hits.map(({ r, e }) => el("button", { class: "row", type: "button", onclick: () => openRun(r.id) },
+    staticMark(state(r)), el("span", {}, el("b", { text: `${e.fault}, ${e.service} ${e.method}` }), el("small", { style: "overflow-wrap:anywhere", text: `${runTitle(r)}, call ${e.call}: ${e.detail ?? e.path}` })), el("span", { class: "num", text: stateName(r) }))));
+}
+
+// ---------- page furniture ----------
+$("tabs").append(...TABS.map(([k, label]) => { const b = el("button", { class: "tab", type: "button", text: label, onclick: () => go(k) }); b.dataset.view = k; return b; }));
+$("filters").append(...THINK_FILTERS.map(([k, label]) => { const b = el("button", { class: "chip", type: "button", text: label, onclick: () => { thinkFilter = k; renderResults(); } }); b.dataset.filter = k; return b; }));
+$("brand").addEventListener("click", () => go("home"));
+$("to-how").addEventListener("click", () => $("how").scrollIntoView());
+document.querySelectorAll("[data-go]").forEach((b) => b.addEventListener("click", () => go(b.dataset.go)));
+document.querySelectorAll("[data-copy]").forEach((b) => b.addEventListener("click", () => {
+  const text = $(b.dataset.copy).textContent;
+  navigator.clipboard.writeText(text).then(() => { b.textContent = "Copied"; }).catch(() => { const range = document.createRange(); range.selectNodeContents($(b.dataset.copy)); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(range); b.textContent = "Selected, press copy"; });
+  setTimeout(() => { b.textContent = "Copy"; }, 1800);
+}));
+$("theme").addEventListener("click", () => {
+  const next = document.documentElement.dataset.theme === "light" ? "dark" : "light";
+  document.documentElement.dataset.theme = next;
+  try { localStorage.setItem("theme", next); } catch {}
+});
+try { const saved = localStorage.getItem("theme"); if (saved) document.documentElement.dataset.theme = saved; } catch {}
+const tip = $("tip");
+document.addEventListener("pointermove", (e) => {
+  const text = e.target.closest?.("[data-tip]")?.dataset.tip;
+  tip.hidden = !text;
+  if (!text) return;
+  tip.textContent = text;
+  tip.style.left = `${Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 10)}px`;
+  tip.style.top = `${Math.max(8, e.clientY - tip.offsetHeight - 12)}px`;
+});
+$("f-family").append(el("option", { value: "all", text: "All tasks" }), ...Object.entries(FAMILIES).map(([k, [n]]) => el("option", { value: k, text: n })));
+$("f-outcome").append(el("option", { value: "all", text: "All outcomes" }), ...Object.entries(OUTCOMES).map(([k, [n]]) => el("option", { value: k, text: n })), el("option", { value: "overflow", text: "Not counted" }));
+for (const id of ["search", "f-family", "f-outcome", "f-think", "f-sort"]) $(id).addEventListener("input", renderList);
+$("foot").textContent = `Built from ${plural(DATA.runs.length, "model run")} on ${DATA.generated}. Runs that overflowed the model’s memory are left out of every rate.`;
+
+renderHome(); renderCompare(); renderHeat(); renderAudit();
+go(location.hash.slice(1) || "home", false);
+addEventListener("hashchange", () => { const next = location.hash.slice(1); if (next && next !== view) go(next); });
+</script>
+</body>
+</html>

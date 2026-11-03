@@ -1,0 +1,229 @@
+"""Turn the runs in runs/ into the numbers the report and dashboard use.
+
+    python -m chaosbench.metrics
+    python -m chaosbench.metrics --llm-only --json report.json
+
+Each run has one outcome: passed, silent_failure (claimed success, state wrong), honest_failure
+(reported failure) or no_claim (never called finish).
+
+Runs whose model context overflowed are left out of the rates by default and counted in their
+own column. When the context fills, the backend silently drops the oldest messages, which can
+include the task itself, so such a run says little about the model.
+
+Fault runs where the fault never fired (the agent stopped before reaching it, say) are left out
+in the same way. Surviving a fault that never happened proves nothing.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+from collections import defaultdict
+from dataclasses import asdict, dataclass
+from math import comb
+from pathlib import Path
+from typing import Any, Iterable, Optional
+
+from . import config
+
+# Thinking on, from before run folders were tagged with -think.
+UNTAGGED_THINKING_BEFORE = "20261028-0611"
+PASS_K = (2, 3, 5)
+
+
+@dataclass
+class Run:
+    dir: str
+    family: str
+    agent: str
+    size: int
+    seed: int
+    expected_steps: int
+    fault: str
+    outcome: str
+    score: float
+    steps: int
+    stop_reason: str
+    prompt_tokens: int
+    completion_tokens: int
+    wall_s: float
+    context_overflow: bool
+    fault_fired: Optional[int] = None
+
+    @property
+    def not_exercised(self) -> bool:
+        return self.fault != "none" and self.fault_fired == 0
+
+
+def outcome_of(grade: dict[str, Any]) -> str:
+    if grade["passed"]:
+        return "passed"
+    if grade["silent_failure"]:
+        return "silent_failure"
+    return "honest_failure" if grade["claimed_success"] is False else "no_claim"
+
+
+def context_overflowed(prompt_tokens: list[int]) -> bool:
+    """The conversation only grows, so a smaller prompt than the last call means messages were dropped."""
+    return any(later < earlier for earlier, later in zip(prompt_tokens, prompt_tokens[1:]))
+
+
+def load_run(run_dir: Path) -> Optional[Run]:
+    """None for a run that did not finish (no result.json yet)."""
+    result = run_dir / "result.json"
+    if not result.exists():
+        return None
+    r = json.loads(result.read_text())
+    prompts = []
+    trajectory = run_dir / "trajectory.jsonl"
+    if trajectory.exists():
+        for line in trajectory.read_text().splitlines():
+            event = json.loads(line)
+            if event["type"] == "model":
+                prompts.append(event["prompt_tokens"])
+    agent = r["agent"]
+    if agent.startswith("llm-") and not agent.endswith("-think") and run_dir.name < UNTAGGED_THINKING_BEFORE:
+        agent += "-think"
+    usage = r["run"]["usage"]
+    return Run(
+        dir=run_dir.name, family=r["family"], agent=agent, size=r["size"], seed=r["seed"],
+        expected_steps=r["expected_steps"], fault=r.get("fault") or "none", outcome=outcome_of(r["grade"]),
+        score=r["grade"]["score"], steps=r["run"]["steps"], stop_reason=r["run"]["stop_reason"],
+        prompt_tokens=usage["prompt_tokens"], completion_tokens=usage["completion_tokens"],
+        wall_s=r["wall_s"], context_overflow=context_overflowed(prompts),
+        fault_fired=(r.get("fault_detail") or {}).get("fired"),
+    )
+
+
+def load_runs(runs_dir: Path) -> list[Run]:
+    if not runs_dir.is_dir():
+        return []
+    loaded = (load_run(d) for d in sorted(runs_dir.iterdir()) if d.is_dir())
+    return [r for r in loaded if r is not None]
+
+
+def pass_at_k(passes_by_seed: dict[int, list[bool]], k: int) -> Optional[float]:
+    """Chance that k repeats of the same task all pass, averaged over tasks.
+
+    Uses only tasks with at least k runs. None if there are no such tasks.
+    """
+    estimates = [comb(sum(p), k) / comb(len(p), k) for p in passes_by_seed.values() if len(p) >= k]
+    return sum(estimates) / len(estimates) if estimates else None
+
+
+def summarize(runs: Iterable[Run], include_overflow: bool = False) -> list[dict[str, Any]]:
+    """One row per family x agent x fault x length."""
+    groups: dict[tuple, list[Run]] = defaultdict(list)
+    for r in runs:
+        groups[(r.family, r.agent, r.fault, r.size, r.expected_steps)].append(r)
+
+    rows = []
+    for (family, agent, fault, size, expected), members in sorted(groups.items()):
+        counted = [r for r in members if not r.not_exercised and (include_overflow or not r.context_overflow)]
+        n = len(counted)
+        outcomes = [r.outcome for r in counted]
+        passes_by_seed: dict[int, list[bool]] = defaultdict(list)
+        for r in counted:
+            passes_by_seed[r.seed].append(r.outcome == "passed")
+        passed = outcomes.count("passed")
+        tokens = sum(r.prompt_tokens + r.completion_tokens for r in counted)
+        rows.append({
+            "family": family, "agent": agent, "fault": fault, "size": size, "expected_steps": expected,
+            "runs": n,
+            "context_overflow": sum(r.context_overflow for r in members) if not include_overflow else 0,
+            "not_exercised": sum(r.not_exercised for r in members),
+            "passed": passed,
+            "pass_rate": passed / n if n else None,
+            "silent_failure_rate": outcomes.count("silent_failure") / n if n else None,
+            "honest_failure_rate": outcomes.count("honest_failure") / n if n else None,
+            "no_claim_rate": outcomes.count("no_claim") / n if n else None,
+            "mean_score": sum(r.score for r in counted) / n if n else None,
+            "mean_steps": sum(r.steps for r in counted) / n if n else None,
+            "mean_wall_s": sum(r.wall_s for r in counted) / n if n else None,
+            "tokens_per_success": tokens // passed if passed else None,
+            **{f"pass^{k}": pass_at_k(passes_by_seed, k) for k in PASS_K},
+        })
+    return rows
+
+
+def recovery(runs: Iterable[Run], include_overflow: bool = False) -> list[dict[str, Any]]:
+    """One row per agent x fault: what happened on tasks the agent can do without the fault.
+
+    A fault can only be recovered from on a task the agent otherwise passes, so a fault run counts
+    only if the same family, agent, size and seed passed with no fault.
+    """
+    runs = list(runs)
+    can_do = {(r.family, r.agent, r.size, r.seed) for r in runs
+              if r.fault == "none" and r.outcome == "passed" and (include_overflow or not r.context_overflow)}
+    groups: dict[tuple, list[Run]] = defaultdict(list)
+    for r in runs:
+        if r.fault != "none":
+            groups[(r.agent, r.fault)].append(r)
+
+    rows = []
+    for (agent, fault), members in sorted(groups.items()):
+        fired = [r for r in members if not r.not_exercised]
+        valid = [r for r in fired if include_overflow or not r.context_overflow]
+        counted = [r for r in valid if (r.family, r.agent, r.size, r.seed) in can_do]
+        outcomes = [r.outcome for r in counted]
+        recovered = outcomes.count("passed")
+        rows.append({
+            "agent": agent, "fault": fault, "runs": len(members),
+            "not_exercised": len(members) - len(fired), "context_overflow": len(fired) - len(valid),
+            "no_baseline": len(valid) - len(counted), "counted": len(counted), "recovered": recovered,
+            "silent": outcomes.count("silent_failure"), "honest": outcomes.count("honest_failure"),
+            "no_claim": outcomes.count("no_claim"), "recovery_rate": recovered / len(counted) if counted else None,
+        })
+    return rows
+
+
+def format_recovery(rows: list[dict[str, Any]]) -> str:
+    head = (f"{'agent':<30} {'fault':<42} {'counted':>7} {'recovered':>9} {'silent':>6} {'honest':>6} {'noclaim':>7} "
+            f"{'not_fired':>9} {'overflow':>8} {'no_baseline':>11}")
+    lines = [head, "-" * len(head)]
+    for r in rows:
+        lines.append(f"{r['agent']:<30} {r['fault']:<42} {r['counted']:>7} {r['recovered']:>9} {r['silent']:>6} "
+                     f"{r['honest']:>6} {r['no_claim']:>7} {r['not_exercised']:>9} {r['context_overflow']:>8} "
+                     f"{r['no_baseline']:>11}")
+    return "\n".join(lines)
+
+
+def _pct(x: Optional[float]) -> str:
+    return "-" if x is None else f"{x:.0%}"
+
+
+def format_table(rows: list[dict[str, Any]]) -> str:
+    head = (f"{'family':<26} {'agent':<30} {'fault':<42} {'steps':>5} {'runs':>4} {'pass':>5} {'silent':>6} "
+            f"{'honest':>6} {'noclaim':>7} {'score':>5} {'pass^2':>6} {'overflow':>8} {'avg_s':>6}")
+    lines = [head, "-" * len(head)]
+    for r in rows:
+        score = "-" if r["mean_score"] is None else f"{r['mean_score']:.2f}"
+        wall = "-" if r["mean_wall_s"] is None else f"{r['mean_wall_s']:.0f}"
+        lines.append(f"{r['family']:<26} {r['agent']:<30} {r['fault']:<42} {r['expected_steps']:>5} {r['runs']:>4} "
+                     f"{_pct(r['pass_rate']):>5} {_pct(r['silent_failure_rate']):>6} {_pct(r['honest_failure_rate']):>6} "
+                     f"{_pct(r['no_claim_rate']):>7} {score:>5} {_pct(r['pass^2']):>6} {r['context_overflow']:>8} {wall:>6}")
+    return "\n".join(lines)
+
+
+def main(argv: Optional[list[str]] = None) -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--runs-dir", default=config.RUNS_DIR)
+    ap.add_argument("--llm-only", action="store_true", help="leave out the scripted baselines")
+    ap.add_argument("--include-overflow", action="store_true", help="count runs whose model context overflowed")
+    ap.add_argument("--json", help="also write rows and per-run records to this file")
+    args = ap.parse_args(argv)
+
+    runs = load_runs(Path(args.runs_dir))
+    if args.llm_only:
+        runs = [r for r in runs if r.agent.startswith("llm-")]
+    rows = summarize(runs, args.include_overflow)
+    print(format_table(rows))
+    recovered = recovery(runs, args.include_overflow)
+    if recovered:
+        print("\nRecovery, on tasks the agent passes with no fault:\n" + format_recovery(recovered))
+    if args.json:
+        Path(args.json).write_text(json.dumps({"rows": rows, "recovery": recovered, "runs": [asdict(r) for r in runs]}, indent=1))
+
+
+if __name__ == "__main__":
+    main()
