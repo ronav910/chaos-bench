@@ -19,8 +19,8 @@ the warehouse (service "warehouse") and the storefront (service "storefront").
 
 Task: sync every storefront listing with warehouse stock.
 
-List SKUs with GET /listings?page=<n> on the storefront (SKUs are in `items`; keep going until you
-pass `total_pages`). For each SKU, GET /listings/<sku> on the storefront, which returns available,
+List SKUs with GET /listings?page=<n> on the storefront, for n from 1 to `total_pages` (SKUs are
+in `items`). For each SKU, GET /listings/<sku> on the storefront, which returns available,
 active, discontinued and version. Safety stock per SKU is in the table `sku_policies` (sku, safety_stock).
 
 Handle each SKU by the first rule that applies:

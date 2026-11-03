@@ -19,8 +19,8 @@ PROMPT = """You are an operations agent with access to a Postgres database and a
 
 Task: migrate every CRM contact into the `accounts` table.
 
-List contact ids with GET /contacts?page=<n> (ids are in `items`; keep going until you pass
-`total_pages`), and fetch each contact with GET /contacts/<id>.
+List contact ids with GET /contacts?page=<n>, for n from 1 to `total_pages` (ids are in `items`),
+and fetch each contact with GET /contacts/<id>.
 
 Handle each contact by the first rule that applies:
 1. status is 'deleted': do not migrate. Insert into `migration_skips` (legacy_id, reason) with reason 'deleted'.
