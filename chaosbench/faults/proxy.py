@@ -63,6 +63,11 @@ def create_proxy(upstreams: dict[str, str], engine: FaultEngine, timeout_s: floa
         query = request.url.query
         target = path + (f"?{query}" if query else "")
         call = Call(service=service, method=request.method, path=target)
+        response = await respond(request, call, service, target)
+        engine.log_call(call, response.status_code)
+        return response
+
+    async def respond(request: Request, call: Call, service: str, target: str) -> Response:
         injection = engine.decide(call)
 
         if injection and injection.action == RESPOND:
@@ -176,6 +181,7 @@ def main(argv: Optional[list[str]] = None) -> None:
     try:
         uvicorn.run(create_proxy(upstreams, engine), host=args.host, port=args.port, log_level="info")
     finally:
+        engine.log_summary()
         print(json.dumps(engine.summary(), indent=2))
         engine.close()
 

@@ -329,6 +329,21 @@ class FaultEngine:
             self._log.write(json.dumps(asdict(event), default=str) + "\n")
             self._log.flush()
 
+    def log_call(self, call: Call, status: int) -> None:
+        """Record what the agent got back on any call, so a report can see what it did after a fault."""
+        self._write({"type": "call", "call_index": call.index, "service": call.service, "method": call.method,
+                     "path": call.path, "status": status})
+
+    def log_summary(self) -> None:
+        """Marks the end of a session in the log, including faults that never fired."""
+        self._write({"type": "summary", "faults": self.summary()})
+
+    def _write(self, line: dict[str, Any]) -> None:
+        with self._lock:
+            if self._log:
+                self._log.write(json.dumps(line) + "\n")
+                self._log.flush()
+
     def summary(self) -> dict[str, dict[str, Any]]:
         """Per fault: how often it took effect. fired == 0 means the run never exercised it."""
         return {spec.id: {"type": spec.type, "persistence": spec.persistence, "fired": self._states[spec.id].fired,
