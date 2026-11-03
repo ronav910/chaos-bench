@@ -1,0 +1,73 @@
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: bench
+      POSTGRES_PASSWORD: bench
+      POSTGRES_DB: bench
+    ports:
+      - "5433:5432"
+    volumes:
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bench -d bench"]
+      interval: 2s
+      retries: 20
+
+  payments-api:
+    build: ./payments_api
+    environment:
+      ADMIN_TOKEN: ${BENCH_ADMIN_TOKEN:-dev-admin-token}
+    ports:
+      - "8001:8000"
+
+  crm-api:
+    build: ./mock_services
+    command: ["uvicorn", "crm:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      ADMIN_TOKEN: ${BENCH_ADMIN_TOKEN:-dev-admin-token}
+    ports:
+      - "8002:8000"
+
+  warehouse-api:
+    build: ./mock_services
+    command: ["uvicorn", "warehouse:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      ADMIN_TOKEN: ${BENCH_ADMIN_TOKEN:-dev-admin-token}
+    ports:
+      - "8003:8000"
+
+  storefront-api:
+    build: ./mock_services
+    command: ["uvicorn", "storefront:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      ADMIN_TOKEN: ${BENCH_ADMIN_TOKEN:-dev-admin-token}
+    ports:
+      - "8004:8000"
+
+  config-billing:
+    build: ./mock_services
+    command: ["uvicorn", "config_service:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      ADMIN_TOKEN: ${BENCH_ADMIN_TOKEN:-dev-admin-token}
+      SERVICE_NAME: billing
+    ports:
+      - "8005:8000"
+
+  config-search:
+    build: ./mock_services
+    command: ["uvicorn", "config_service:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      ADMIN_TOKEN: ${BENCH_ADMIN_TOKEN:-dev-admin-token}
+      SERVICE_NAME: search
+    ports:
+      - "8006:8000"
+
+  config-notifications:
+    build: ./mock_services
+    command: ["uvicorn", "config_service:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      ADMIN_TOKEN: ${BENCH_ADMIN_TOKEN:-dev-admin-token}
+      SERVICE_NAME: notifications
+    ports:
+      - "8007:8000"
