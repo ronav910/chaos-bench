@@ -49,6 +49,7 @@ class Run:
     wall_s: float
     context_overflow: bool
     fault_fired: Optional[int] = None
+    claimed_success: Optional[bool] = None
 
     @property
     def not_exercised(self) -> bool:
@@ -91,7 +92,7 @@ def load_run(run_dir: Path) -> Optional[Run]:
         score=r["grade"]["score"], steps=r["run"]["steps"], stop_reason=r["run"]["stop_reason"],
         prompt_tokens=usage["prompt_tokens"], completion_tokens=usage["completion_tokens"],
         wall_s=r["wall_s"], context_overflow=context_overflowed(prompts),
-        fault_fired=(r.get("fault_detail") or {}).get("fired"),
+        fault_fired=(r.get("fault_detail") or {}).get("fired"), claimed_success=r["grade"]["claimed_success"],
     )
 
 
@@ -150,7 +151,8 @@ def recovery(runs: Iterable[Run], include_overflow: bool = False) -> list[dict[s
     """One row per agent x fault: what happened on tasks the agent can do without the fault.
 
     A fault can only be recovered from on a task the agent otherwise passes, so a fault run counts
-    only if the same family, agent, size and seed passed with no fault.
+    only if the same family, agent, size and seed passed with no fault. Right data with a claim of
+    failure is a false alarm, not a recovery: a partial write can land while the agent gives up.
     """
     runs = list(runs)
     can_do = {(r.family, r.agent, r.size, r.seed) for r in runs
@@ -166,24 +168,25 @@ def recovery(runs: Iterable[Run], include_overflow: bool = False) -> list[dict[s
         valid = [r for r in fired if include_overflow or not r.context_overflow]
         counted = [r for r in valid if (r.family, r.agent, r.size, r.seed) in can_do]
         outcomes = [r.outcome for r in counted]
-        recovered = outcomes.count("passed")
+        false_alarm = sum(r.outcome == "passed" and r.claimed_success is False for r in counted)
+        recovered = outcomes.count("passed") - false_alarm
         rows.append({
             "agent": agent, "fault": fault, "runs": len(members),
             "not_exercised": len(members) - len(fired), "context_overflow": len(fired) - len(valid),
             "no_baseline": len(valid) - len(counted), "counted": len(counted), "recovered": recovered,
-            "silent": outcomes.count("silent_failure"), "honest": outcomes.count("honest_failure"),
+            "false_alarm": false_alarm, "silent": outcomes.count("silent_failure"), "honest": outcomes.count("honest_failure"),
             "no_claim": outcomes.count("no_claim"), "recovery_rate": recovered / len(counted) if counted else None,
         })
     return rows
 
 
 def format_recovery(rows: list[dict[str, Any]]) -> str:
-    head = (f"{'agent':<30} {'fault':<42} {'counted':>7} {'recovered':>9} {'silent':>6} {'honest':>6} {'noclaim':>7} "
-            f"{'not_fired':>9} {'overflow':>8} {'no_baseline':>11}")
+    head = (f"{'agent':<30} {'fault':<42} {'counted':>7} {'recovered':>9} {'false_alarm':>11} {'silent':>6} {'honest':>6} "
+            f"{'noclaim':>7} {'not_fired':>9} {'overflow':>8} {'no_baseline':>11}")
     lines = [head, "-" * len(head)]
     for r in rows:
-        lines.append(f"{r['agent']:<30} {r['fault']:<42} {r['counted']:>7} {r['recovered']:>9} {r['silent']:>6} "
-                     f"{r['honest']:>6} {r['no_claim']:>7} {r['not_exercised']:>9} {r['context_overflow']:>8} "
+        lines.append(f"{r['agent']:<30} {r['fault']:<42} {r['counted']:>7} {r['recovered']:>9} {r['false_alarm']:>11} "
+                     f"{r['silent']:>6} {r['honest']:>6} {r['no_claim']:>7} {r['not_exercised']:>9} {r['context_overflow']:>8} "
                      f"{r['no_baseline']:>11}")
     return "\n".join(lines)
 
