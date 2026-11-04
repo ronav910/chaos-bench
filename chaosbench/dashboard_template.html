@@ -5,6 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="claude:viewport-fit-sides" content="cover">
 <title>Chaos Bench</title>
+<meta name="description" content="Chaos testing for AI agents. Real jobs, real databases, faults injected mid-task, and a grader that checks whether the agent's success report was true.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Chaos Bench">
+<meta property="og:description" content="Chaos testing for AI agents. Real jobs, real databases, faults injected mid-task, and a grader that checks whether the agent's success report was true.">
+<meta name="twitter:card" content="summary">
+<meta name="theme-color" content="#070708">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23070708'/%3E%3Crect x='9' y='9' width='14' height='14' fill='%23c8f031'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&family=Geist+Mono:wght@400;500&display=swap">
@@ -552,11 +559,12 @@ footer { color: var(--faint); font-size: 13px; max-width: 70ch; margin-top: 26px
         <div class="tile"><h3>Where the project stands</h3><ul class="plain">
           <li><span class="done">&#10003;</span><span>Sandbox with Postgres and seven HTTP services</span></li>
           <li><span class="done">&#10003;</span><span>Four task types, with scripted cheaters that must score zero</span></li>
-          <li><span class="done">&#10003;</span><span>Fault engine, proxy and report, tested on their own</span></li>
+          <li><span class="done">&#10003;</span><span>Fault engine, proxy and report, packaged for pip and Docker</span></li>
           <li><span class="done">&#10003;</span><span>Connect faults to benchmark runs, with a first grid on short tasks</span></li>
+          <li><span class="done">&#10003;</span><span>Proxy support for MCP tool servers</span></li>
           <li><span class="todo">&#9675;</span><span>Test every fault early and late, and when it never clears</span></li>
           <li><span class="todo">&#9675;</span><span>Give the model more memory for tasks over 15 steps</span></li>
-          <li><span class="todo">&#9675;</span><span>Test a stronger free model, and package the proxy</span></li>
+          <li><span class="todo">&#9675;</span><span>Test a stronger free model</span></li>
         </ul></div>
       </div>
     </div>
@@ -608,16 +616,16 @@ footer { color: var(--faint); font-size: 13px; max-width: 70ch; margin-top: 26px
 
   <section class="view" id="v-proxy">
     <div class="page-head"><div><h1>Test your own agent</h1><p>Your agent is built for your tools, so test it on them. Put the proxy in front of your own HTTP API and it injects these same faults into your real workflow.</p></div></div>
-    <div class="notice glass"><b>Early.</b> The proxy works today from this repo, but it isn’t packaged for install yet.</div>
+    <div class="notice glass"><b>Early.</b> The code isn’t public yet, so you can’t install the proxy today. This is how it works, and these steps will apply once it’s released.</div>
     <div class="glass panel"><h2>1. Describe the faults</h2><p>Fill in the blanks, then save the result as <code>faults.json</code>.</p>
       <p class="madlib">Put a proxy in front of <input class="blank-in" id="b-url" value="http://localhost:8001" aria-label="Your API address" spellcheck="false">, and on call <input class="blank-in" id="b-call" type="number" min="1" value="20" aria-label="Call number"> hit it with <select class="blank-in" id="b-fault" aria-label="Fault type"></select> that <select class="blank-in" id="b-last" aria-label="How long it lasts"><option value="transient">clears on retry</option><option value="permanent">never clears</option></select>.</p>
       <div class="copyrow"><pre id="b-out"></pre><button class="copy" type="button" data-copy="b-out">Copy faults.json</button></div>
     </div>
     <div class="grid g2">
-      <div class="glass panel"><h2>2. Start the proxy</h2><p>Run this from the repo, then point your agent at port 9000 in place of your API. With one upstream, every path goes to it. With several, the first path segment picks one, so <code>/warehouse/stock/1</code> goes to “warehouse” as <code>/stock/1</code>.</p><div class="copyrow"><pre id="cmd">uv run python -m chaosbench.faults.proxy \
+      <div class="glass panel"><h2>2. Start the proxy</h2><p>Run this, then point your agent at port 9000 in place of your API. With one upstream, every path goes to it. With several, the first path segment picks one, so <code>/warehouse/stock/1</code> goes to “warehouse” as <code>/stock/1</code>.</p><div class="copyrow"><pre id="cmd">chaosbench-proxy \
   --config faults.json --port 9000</pre><button class="copy" type="button" data-copy="cmd">Copy</button></div>
       </div>
-      <div class="glass panel"><h2>3. Get the report</h2><p>After the run, this shows what your agent did about each fault. Your check says whether the final state is right, and <code>--claimed</code> is what your agent reported. Together they catch silent failures, and the command exits with 1 if it finds one, so it can fail a CI job.</p><div class="copyrow"><pre id="rep">uv run python -m chaosbench.faults.report faults.jsonl \
+      <div class="glass panel"><h2>3. Get the report</h2><p>After the run, this shows what your agent did about each fault. Your check says whether the final state is right, and <code>--claimed</code> is what your agent reported. Together they catch silent failures, and the command exits with 1 if it finds one, so it can fail a CI job.</p><div class="copyrow"><pre id="rep">chaosbench-report faults.jsonl \
   --claimed success \
   --check-http http://localhost:8001/my-state-check</pre><button class="copy" type="button" data-copy="rep">Copy</button></div></div>
     </div>
@@ -629,8 +637,9 @@ footer { color: var(--faint); font-size: 13px; max-width: 70ch; margin-top: 26px
       <tr><td><code>path</code> / <code>methods</code> / <code>service</code></td><td>Which calls it can hit. Paths are globs that include the query string.</td></tr>
       <tr><td><code>params</code></td><td>Fault details such as <code>delay_s</code>, <code>retry_after_s</code>, <code>rename</code> or <code>fields</code></td></tr>
     </tbody></table></div></div>
+    <div class="glass panel"><h2>Using an MCP server?</h2><p>For a tool server that runs over stdio, run this in place of the server command in your MCP client’s config. It starts the server and injects the same faults into its tool calls. Add <code>"read_tools": ["get_*"]</code> to the config for read-only tools the server doesn’t mark. The report works the same way.</p><div class="copyrow"><pre id="mcp-cmd">chaosbench-mcp --config faults.json -- your-server-command</pre><button class="copy" type="button" data-copy="mcp-cmd">Copy</button></div></div>
   </section>
-  <footer id="foot"></footer>
+  <footer><span id="foot"></span></footer>
   <div class="closing" aria-hidden="true"><div class="deco arc"></div><div class="wordmark">CHAOS BENCH</div></div>
 </main>
 </div>

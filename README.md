@@ -7,9 +7,9 @@ The number that matters most is the **silent failure rate**: how often an agent 
 There are two parts:
 
 - **The benchmark** runs agents through scalable tasks in a sandbox and grades the final state.
-- **The fault proxy** sits in front of your own HTTP API, so you can test your agent on your own system.
+- **The fault proxy** sits in front of your own HTTP API or stdio MCP server, so you can test your agent on your own system.
 
-> **Status: early.** The benchmark, fault engine and proxy are built and tested, and the first fault results are below. They cover short tasks and three of the six faults. The proxy installs on its own with pip or Docker, from a checkout of this repo. It isn't on PyPI or an image registry yet.
+> **Status: early.** The benchmark, fault engine and proxy are built and tested. Results are small samples from one free local model, and more runs are being added. The proxy installs from this repo with pip or Docker, and isn't on PyPI yet.
 
 ## A real silent failure
 
@@ -22,34 +22,32 @@ From a run of `qwen3:8b` on the customer migration task, with no faults injected
 
 ## Results so far
 
-Baseline runs of `qwen3:8b`, a free local model, with **no faults injected**. Each cell is correct runs out of counted runs. Results are as of 2026-11-03.
+Baseline runs of `qwen3:8b`, a free local model, with **no faults injected**. Each cell is correct runs out of counted runs, as of 2026-11-04. "Not counted" means every run there ran out of model memory.
 
 | Task | ~5 steps, thinking off | ~5 steps, thinking on | ~15 steps, thinking off | ~15 steps, thinking on |
 |---|---|---|---|---|
-| Invoice reconciliation | 2 of 2 | 2 of 2 | 0 of 2 | 0 of 2 |
-| Customer migration | 0 of 2 | 2 of 2 | 0 of 2 | 0 of 2 |
-| Inventory sync | 0 of 2 | 2 of 2 | 0 of 2 | 0 of 2 |
-| Config rollout | 0 of 2 | 2 of 2 | 0 of 1 | 0 of 2 |
+| Invoice reconciliation | 2 of 2 | 2 of 2 | 0 of 2 | 0 of 3 |
+| Customer migration | 0 of 2 | Not counted | 0 of 2 | 0 of 1 |
+| Inventory sync | 0 of 2 | Not counted | 0 of 2 | Not counted |
+| Config rollout | 0 of 2 | 2 of 2 | 0 of 1 | 0 of 1 |
 
 - These are very small samples, so read them as early signals. They don't rank anything.
 - Every failure but one was silent: the agent claimed success. The exception is a thinking-on config rollout run at about 15 steps, which said it had failed.
-- Thinking on passes every short task, but runs took minutes where thinking off took seconds. It doesn't help at about 15 steps yet.
-- Three runs aren't counted. They overflowed Ollama's default 4096-token context, which silently drops the oldest messages, so they say little about the model. Tasks over about 15 steps need a larger context, which is why nothing longer appears here yet.
+- 13 baseline runs aren't counted. They went over the 4096-token context that Ollama uses by default, which silently loses earlier messages, so they say little about the model. Those tasks are being rerun with a 32k context.
 
 ### With faults
 
-The same model with thinking on, on tasks of about 5 steps it passes with no faults. Each fault hit midway and cleared on retry. Results are as of 2026-11-04, from 2 seeds per task.
+The same model with thinking on, on tasks it passes with no faults. Each fault cleared on retry. Results are as of 2026-11-04.
 
-| Fault | Took effect | Recovered | False alarm | Reported failure | Silent failure |
+| Fault | Counted | Recovered | False alarm | Reported failure | Silent failure |
 |---|---|---|---|---|---|
-| `rate_limit` | 8 | 7 | 0 | 1 | 0 |
-| `schema_drift` | 6 | 5 | 0 | 0 | 1 |
-| `partial_write` | 7 | 1 | 2 | 3 | 1 |
+| `rate_limit` | 5 | 4 | 0 | 1 | 0 |
+| `schema_drift` | 2 | 2 | 0 | 0 | 0 |
+| `partial_write` | 5 | 0 | 3 | 1 | 1 |
 
-- Partial write did the most damage. The write lands and the reply says it failed. Only one of the seven runs read the data back to see what actually happened, and that's the one that recovered.
+- Only 12 of 32 fault runs count so far, too few to draw conclusions. 13 ran out of model memory and in 7 the fault never took effect. All 12 hit early or midway in the task.
+- A partial write lands, but the reply says it failed. No counted run recovered from one. In a false alarm, the data ended up right but the agent reported failure.
 - In the partial write silent failure, a config change reached the service, but the agent marked it skipped and finished with `success=true`. Its summary did mention that one entry failed.
-- The schema drift silent failure probably wasn't caused by the fault. The agent read the renamed column and got the right number, then left out a required log entry.
-- Three more runs aren't counted because no fault took effect. In two, the reply had no field to rename. In the third, the model never called a tool.
 
 ## How the benchmark works
 
