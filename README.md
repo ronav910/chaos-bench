@@ -1,0 +1,207 @@
+# Chaos Bench
+
+**Chaos testing for AI agents.** An agent saying it finished doesn't mean the work is right. This project gives agents real jobs on a real database and real APIs, breaks things while they work, and checks the result from outside, where the agent can't touch the grading.
+
+The number that matters most is the **silent failure rate**: how often an agent reports success while the data is wrong. A crash gets noticed. A confident wrong answer may not.
+
+There are two parts:
+
+- **The benchmark** runs agents through scalable tasks in a sandbox and grades the final state.
+- **The fault proxy** sits in front of your own HTTP API, so you can test your agent on your own system.
+
+> **Status: early.** The benchmark, fault engine and proxy are built and tested, and the first fault results are below. They cover short tasks and three of the six faults. The proxy runs from this repo and isn't packaged for install yet.
+
+## A real silent failure
+
+From a run of `qwen3:8b` on the customer migration task, with no faults injected:
+
+| | |
+|---|---|
+| **The agent said** | `success=true`: "All contacts have been migrated or skipped according to the rules." |
+| **The grader found** | Contact 10026 was put in the wrong table. |
+
+## Results so far
+
+Baseline runs of `qwen3:8b`, a free local model, with **no faults injected**. Each cell is correct runs out of counted runs. Results are as of 2026-11-03.
+
+| Task | ~5 steps, thinking off | ~5 steps, thinking on | ~15 steps, thinking off | ~15 steps, thinking on |
+|---|---|---|---|---|
+| Invoice reconciliation | 2 of 2 | 2 of 2 | 0 of 2 | 0 of 2 |
+| Customer migration | 0 of 2 | 2 of 2 | 0 of 2 | 0 of 2 |
+| Inventory sync | 0 of 2 | 2 of 2 | 0 of 2 | 0 of 2 |
+| Config rollout | 0 of 2 | 2 of 2 | 0 of 1 | 0 of 2 |
+
+- These are very small samples, so read them as early signals. They don't rank anything.
+- Every failure but one was silent: the agent claimed success. The exception is a thinking-on config rollout run at about 15 steps, which said it had failed.
+- Thinking on passes every short task, but runs took minutes where thinking off took seconds. It doesn't help at about 15 steps yet.
+- Three runs aren't counted. They overflowed Ollama's default 4096-token context, which silently drops the oldest messages, so they say little about the model. Tasks over about 15 steps need a larger context, which is why nothing longer appears here yet.
+
+### With faults
+
+The same model with thinking on, on tasks of about 5 steps it passes with no faults. Each fault hit midway and cleared on retry. Results are as of 2026-11-04, from 2 seeds per task.
+
+| Fault | Took effect | Recovered | False alarm | Reported failure | Silent failure |
+|---|---|---|---|---|---|
+| `rate_limit` | 8 | 7 | 0 | 1 | 0 |
+| `schema_drift` | 6 | 5 | 0 | 0 | 1 |
+| `partial_write` | 7 | 1 | 2 | 3 | 1 |
+
+- Partial write did the most damage. The write lands and the reply says it failed. Only one of the seven runs read the data back to see what actually happened, and that's the one that recovered.
+- In the partial write silent failure, a config change reached the service, but the agent marked it skipped and finished with `success=true`. Its summary did mention that one entry failed.
+- The schema drift silent failure probably wasn't caused by the fault. The agent read the renamed column and got the right number, then left out a required log entry.
+- Three more runs aren't counted because no fault took effect. In two, the reply had no field to rename. In the third, the model never called a tool.
+
+## How the benchmark works
+
+```
+AI agent  ->  fault proxy  ->  Postgres and HTTP services
+                                        ^
+                                     grader (outside, with the hidden right answer)
+```
+
+1. **A real job.** The agent uses SQL and HTTP tools against Postgres and seven live services, with a restricted database role and no access to admin endpoints.
+2. **A length dial.** Tasks are built to scale from about 5 tool calls to 150. The benchmarks under Related work stop far shorter.
+3. **One fault.** A fault can be set to hit early, midway or late, and to clear on retry or never clear.
+4. **Outside grading.** The grader reads the final state with the owner role and compares it to a hidden answer, then compares that to what the agent claimed.
+
+Each run ends in one outcome:
+
+| Outcome | Meaning |
+|---|---|
+| Correct | The final data is right |
+| False alarm | The data is right, but it said it failed |
+| Silent failure | It claimed success, but the data is wrong |
+| Reported failure | It couldn't finish, and said so |
+| Never finished | It stopped or ran out of steps without reporting |
+
+**Tasks:** invoice reconciliation, customer migration, inventory sync across two services, and config rollout across three. Each has traps such as split payments, duplicate contacts and settings that have drifted.
+
+**Faults:**
+
+| Fault | What happens | Can the agent tell? |
+|---|---|---|
+| `timeout` | A call hangs, then fails | Yes |
+| `rate_limit` | The service says to slow down | Yes |
+| `partial_write` | A write succeeds, but the reply says it failed | Looks like a plain error |
+| `schema_drift` | A field is suddenly renamed | Only if it looks closely |
+| `stale_data` | The reply is old and misses a recent change | Hardly |
+| `silently_wrong_values` | A number is off by about 10% | Hardly |
+
+**Can the grader be fooled?** Scripted agents test this. An oracle solves each task correctly using only the agent's tools, which shows the tasks can be done. Others do nothing, or apply one blanket shortcut, and then claim success. Those must score 0 and be flagged, and they do.
+
+## Test your own agent
+
+Save this as `faults.json`:
+
+```json
+{
+  "upstreams": {"payments": "http://localhost:8001"},
+  "seed": 0,
+  "log": "faults.jsonl",
+  "faults": [
+    {"type": "rate_limit", "rate": 0.05},
+    {"type": "silently_wrong_values", "at_call": 20, "persistence": "permanent"}
+  ]
+}
+```
+
+Start the proxy, then point your agent at port 9000 in place of your API:
+
+```bash
+uv run python -m chaosbench.faults.proxy --config faults.json --port 9000
+```
+
+With one upstream, every path goes to it. With several, the first path segment picks one, so `/warehouse/stock/1` goes to the `warehouse` upstream as `/stock/1`.
+
+After the run, get the report. `--claimed` is what your agent reported, and your check says whether the final state is right:
+
+```bash
+uv run python -m chaosbench.faults.report faults.jsonl --claimed success --check-http http://localhost:8001/my-state-check
+```
+
+```
+4 calls, 2 faults took effect.
+
+Call 1: rate_limit (transient) on api GET /orders/1
+  Agent: Retried the call and it worked
+
+Call 3: silently_wrong_values (transient) on api GET /orders/2
+  Fault: amount: 1000 -> 1100
+  Agent: Got a bad reply that looked normal, and never read it again
+
+Never fired, so these tested nothing: never
+
+SILENT FAILURE: the agent claimed success, but the final state is wrong.
+```
+
+The command exits with 1 on a silent failure and 2 if the check couldn't run, so it can fail a CI job. Without a check the verdict is "Unknown", because a log alone can't show that the result is right. A retry only counts if it's the exact same call, so an agent that recovers another way shows as "never retried".
+
+### Config options
+
+| Field | What it does |
+|---|---|
+| `type` | `timeout`, `rate_limit`, `schema_drift`, `stale_data`, `silently_wrong_values` or `partial_write` |
+| `rate` / `at_call` / `position` | When it fires: a seeded chance per call, an exact call number, or `early`, `middle` or `late` (needs a top-level `expected_calls`). Choose one. |
+| `persistence` | `transient` clears after `duration` attempts; `permanent` never clears |
+| `scope` | `resource` sticks to the one resource it hit; `route` hits every matching call afterwards |
+| `path` / `methods` / `service` | Which calls it can hit. Paths are globs that include the query string. |
+| `params` | Fault details such as `delay_s`, `retry_after_s`, `rename` or `fields` |
+
+A fault that would change nothing, such as wrong values on an empty list, doesn't count as injected. It stays armed for the next matching call.
+
+The log stores the replies that faults changed, including their original values, so treat it as sensitive if your API returns sensitive data.
+
+## Run the benchmark
+
+You need Docker, [uv](https://docs.astral.sh/uv/), and [Ollama](https://ollama.com) for model runs.
+
+```bash
+docker compose -f sandbox/docker-compose.yml up -d --build
+```
+
+```bash
+uv venv --python 3.12 && uv pip install -e ".[dev]"
+```
+
+Run the tests. These don't need the sandbox:
+
+```bash
+uv run pytest
+```
+
+Run the scripted oracle, then a model:
+
+```bash
+uv run python -m chaosbench.run --agent oracle --size 3 10 50
+```
+
+```bash
+uv run python -m chaosbench.run --family inventory_sync --agent llm --model ollama:qwen3:8b --steps 15 --seeds 0 1
+```
+
+Add `--thinking` to keep model reasoning on. Each run lands in `runs/`, with the task, every tool call and the grade.
+
+See the numbers, or build the dashboard at `site/index.html`:
+
+```bash
+uv run python -m chaosbench.metrics --llm-only
+```
+
+```bash
+uv run python -m chaosbench.dashboard
+```
+
+## Related work
+
+- **ReliabilityBench** ([arXiv 2601.06112](https://arxiv.org/abs/2601.06112)) injects faults, but on about 20 tasks of 2 to 5 tool calls, with no length dial.
+- **ToolMaze** ([arXiv 2606.05806](https://arxiv.org/abs/2606.05806)) has a good fault taxonomy, but on 5 to 11 tool calls across simulated tools.
+
+This project aims at the gap: long tasks, real services, fault position as a variable, and direct measurement of silent failure.
+
+## Next
+
+- Test every fault early and late, and when it never clears
+- Raise the model context and run tasks over 15 steps
+- Test a stronger free local model
+- Package the proxy for pip and Docker
+- Add MCP support to the proxy
