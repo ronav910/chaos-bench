@@ -146,6 +146,14 @@ def test_recovery_only_counts_tasks_the_agent_passes_without_the_fault(tmp_path)
     assert (row["runs"], row["not_exercised"], row["context_overflow"], row["no_baseline"]) == (5, 1, 1, 1)
 
 
+def test_right_data_with_a_claim_of_failure_is_not_a_recovery(tmp_path):
+    write_run(tmp_path, "base0", seed=0, passed=True)
+    write_fault_run(tmp_path, "f0", seed=0, passed=True, claimed=False)
+    write_fault_run(tmp_path, "f1", seed=0, passed=True)
+    [row] = metrics.recovery(metrics.load_runs(tmp_path))
+    assert row["counted"] == 2 and row["recovered"] == 1 and row["false_alarm"] == 1 and row["recovery_rate"] == 0.5
+
+
 def test_recovery_ignores_a_baseline_that_overflowed(tmp_path):
     write_run(tmp_path, "base", prompts=(200, 100), passed=True)
     write_fault_run(tmp_path, "f", passed=True)
