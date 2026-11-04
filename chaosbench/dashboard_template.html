@@ -57,6 +57,7 @@ nav { position: relative; pointer-events: auto; width: fit-content; max-width: 1
 .brand { display: flex; align-items: center; gap: 9px; font-stretch: 112%; font-weight: 600; font-size: 15px; padding: 0; white-space: nowrap; background: none; border: 0; cursor: pointer; }
 .brand svg { width: 22px; height: 22px; display: block; flex: none; color: var(--cta); filter: drop-shadow(0 0 5px var(--glow)); }
 .tabs { display: flex; align-items: center; gap: 2px; }
+nav.morphing .tab { pointer-events: none; }
 .tab-sep { width: 1px; height: 18px; background: var(--hairline-strong); margin-inline: 6px; flex: none; }
 .tab { display: flex; align-items: center; height: 36px; padding: 0 8px; border: 1px solid transparent; background: transparent; border-radius: 10px; font-size: 13.5px; font-weight: 500; color: var(--fg); cursor: pointer; white-space: nowrap; transition: color .2s, background .2s, border-color .2s; }
 .tab svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
@@ -1036,7 +1037,7 @@ function watchCounts(box) {
 const RAIL_ROOM = matchMedia("(min-width: 681px)");
 const NAV_SLOW = { duration: 850, easing: "cubic-bezier(.65,0,.2,1)" };
 const NAV_FLUID = { duration: 520, easing: "cubic-bezier(.3,1.25,.5,1)" };
-let railOn = false, fluidOpen = false;
+let railOn = false, fluidOpen = false, morphRun = 0;
 function morphNav(apply, timing) {
   const nav = $("nav"), glass = $("nav-glass"), toggle = $("fluid"), box = (n) => n.getBoundingClientRect();
   nav.querySelectorAll(".nav-ghost").forEach((n) => n.remove());
@@ -1074,6 +1075,10 @@ function morphNav(apply, timing) {
       if (tabs.includes(n)) for (const part of inner(n)) { const w = first.get(part), c = box(part); slide(part, w.left - c.left - dx, w.top - c.top - dy); }
     }
   }
+  // Items start under the pointer, so they can't take hover until they've landed.
+  const run = ++morphRun;
+  nav.classList.add("morphing");
+  Promise.allSettled(nav.getAnimations({ subtree: true }).map((a) => a.finished)).then(() => { if (run === morphRun) nav.classList.remove("morphing"); });
 }
 function applyNav() {
   document.body.classList.toggle("rail", railOn);
