@@ -12,13 +12,11 @@ from pathlib import Path
 from typing import Any, Optional
 
 from . import config
-from .metrics import load_run
+from .metrics import context_limit, load_run, load_runs, recovery
 
 TEMPLATE = Path(__file__).with_name("dashboard_template.html")
 LENGTHS = (5, 15, 40, 80, 150)
 RESULT_CHARS = 500
-# Ollama's default num_ctx, which every run so far has used.
-CONTEXT_LIMIT = 4096
 
 
 def describe_call(name: str, raw_args: Any) -> str:
@@ -80,6 +78,7 @@ def model_run(run_dir: Path) -> Optional[dict[str, Any]]:
         "thinking": run.agent.endswith("-think"), "size": run.size, "seed": run.seed,
         "expected": run.expected_steps, "length": nearest_length(run.expected_steps), "outcome": run.outcome,
         "score": run.score, "steps": run.steps, "stop": run.stop_reason, "overflow": run.context_overflow,
+        "contextLimit": context_limit(run.agent),
         "wall_s": run.wall_s, "tokens": run.prompt_tokens + run.completion_tokens,
         "claimed": result["grade"]["claimed_success"], "summary": result["run"]["summary"],
         "checks": {k: v for k, v in result["grade"]["checks"].items() if v},
@@ -106,7 +105,8 @@ def collect(runs_dir: Path) -> dict[str, Any]:
         row["flagged"] += run.outcome == "silent_failure"
         row["max_score"] = max(row["max_score"], run.score)
     return {"generated": datetime.now(timezone.utc).strftime("%Y-%m-%d"), "lengths": LENGTHS,
-            "contextLimit": CONTEXT_LIMIT, "runs": models, "baselines": list(baselines.values())}
+            "runs": models, "baselines": list(baselines.values()),
+            "recovery": [row for row in recovery(load_runs(runs_dir)) if row["agent"].startswith("llm-")]}
 
 
 def render(data: dict[str, Any], template: str) -> str:

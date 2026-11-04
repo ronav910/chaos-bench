@@ -231,8 +231,8 @@ uv run python -m chaosbench.dashboard
 
 ## Related work
 
-- **ReliabilityBench** ([arXiv 2601.06112](https://arxiv.org/abs/2601.06112)) injects faults, but on about 20 tasks of 2 to 5 tool calls, with no length dial.
-- **ToolMaze** ([arXiv 2606.05806](https://arxiv.org/abs/2606.05806)) has a good fault taxonomy, but on 5 to 11 tool calls across simulated tools.
+- **ReliabilityBench** ([arXiv 2601.06112](https://arxiv.org/abs/2601.06112)) injects faults, but on 20 tasks averaging about 2 to 5 tool calls by domain, with no length dial.
+- **ToolMaze** ([arXiv 2606.05806](https://arxiv.org/abs/2606.05806)) has a good fault taxonomy and 270 tools, but on tasks of 5 to 15 steps.
 
 This project aims at the gap: long tasks, real services, fault position as a variable, and direct measurement of silent failure.
 

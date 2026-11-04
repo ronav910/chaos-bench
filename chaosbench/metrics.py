@@ -18,17 +18,20 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 from collections import defaultdict
 from dataclasses import asdict, dataclass
 from math import comb
 from pathlib import Path
-from typing import Any, Iterable, Optional
+from typing import Any, Iterable, Optional, Sequence
 
 from . import config
 
 # Thinking on, from before run folders were tagged with -think.
 UNTAGGED_THINKING_BEFORE = "20261028-0611"
 PASS_K = (2, 3, 5)
+# Ollama's default num_ctx.
+DEFAULT_CONTEXT = 4096
 
 
 @dataclass
@@ -64,9 +67,23 @@ def outcome_of(grade: dict[str, Any]) -> str:
     return "honest_failure" if grade["claimed_success"] is False else "no_claim"
 
 
-def context_overflowed(prompt_tokens: list[int]) -> bool:
-    """The conversation only grows, so a smaller prompt than the last call means messages were dropped."""
-    return any(later < earlier for earlier, later in zip(prompt_tokens, prompt_tokens[1:]))
+def context_limit(agent: str) -> Optional[int]:
+    """Ollama's context for this agent: the default, or a `-32k` style model variant. None if unknown."""
+    if not agent.startswith("llm-ollama:"):
+        return None
+    variant = re.search(r"-(\d+)k(?:-think)?$", agent)
+    return int(variant[1]) * 1024 if variant else DEFAULT_CONTEXT
+
+
+def context_overflowed(prompt_tokens: list[int], completion_tokens: Sequence[int] = (), limit: Optional[int] = None) -> bool:
+    """The conversation only grows, so a smaller prompt than the last call means messages were dropped.
+
+    A single call can also go over without that showing: a long reply fills the context as it is
+    written, so the prompt and reply together are checked against the limit too.
+    """
+    if any(later < earlier for earlier, later in zip(prompt_tokens, prompt_tokens[1:])):
+        return True
+    return limit is not None and any(p + c > limit for p, c in zip(prompt_tokens, completion_tokens))
 
 
 def load_run(run_dir: Path) -> Optional[Run]:
@@ -75,13 +92,14 @@ def load_run(run_dir: Path) -> Optional[Run]:
     if not result.exists():
         return None
     r = json.loads(result.read_text())
-    prompts = []
+    prompts, completions = [], []
     trajectory = run_dir / "trajectory.jsonl"
     if trajectory.exists():
         for line in trajectory.read_text().splitlines():
             event = json.loads(line)
             if event["type"] == "model":
                 prompts.append(event["prompt_tokens"])
+                completions.append(event["completion_tokens"])
     agent = r["agent"]
     if agent.startswith("llm-") and not agent.endswith("-think") and run_dir.name < UNTAGGED_THINKING_BEFORE:
         agent += "-think"
@@ -91,7 +109,7 @@ def load_run(run_dir: Path) -> Optional[Run]:
         expected_steps=r["expected_steps"], fault=r.get("fault") or "none", outcome=outcome_of(r["grade"]),
         score=r["grade"]["score"], steps=r["run"]["steps"], stop_reason=r["run"]["stop_reason"],
         prompt_tokens=usage["prompt_tokens"], completion_tokens=usage["completion_tokens"],
-        wall_s=r["wall_s"], context_overflow=context_overflowed(prompts),
+        wall_s=r["wall_s"], context_overflow=context_overflowed(prompts, completions, context_limit(agent)),
         fault_fired=(r.get("fault_detail") or {}).get("fired"), claimed_success=r["grade"]["claimed_success"],
     )
 

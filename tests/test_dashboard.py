@@ -11,7 +11,7 @@ def make_run(root, name, agent="llm-ollama:qwen3:8b", summary="done", checks=Non
         "run": {"steps": 1, "stop_reason": "finished", "summary": summary, "usage": {"prompt_tokens": 1, "completion_tokens": 1}},
         "grade": {"passed": passed, "score": 0.0, "silent_failure": silent, "claimed_success": True, "checks": checks or {"wrong": [1], "ok": []}},
     }))
-    events = [{"type": "model", "prompt_tokens": 10},
+    events = [{"type": "model", "prompt_tokens": 10, "completion_tokens": 1},
               {"type": "tool", "name": "run_sql", "args": '{"query":"SELECT\\n 1"}', "result": "x" * 900},
               {"type": "tool", "name": "http_request", "args": {"method": "GET", "path": "/a", "service": "s"}, "result": "HTTP 404\nno"}]
     (d / "trajectory.jsonl").write_text("\n".join(json.dumps(e) for e in events))
@@ -87,3 +87,16 @@ def test_scripted_fault_runs_stay_out_of_the_audit_table(tmp_path):
     add_fault(tmp_path, "20270101_b")
     [row] = dashboard.collect(tmp_path)["baselines"]
     assert row["runs"] == 1 and row["passed"] == 1
+
+
+def test_recovery_rows_are_model_runs_only(tmp_path):
+    make_run(tmp_path, "20270101_a", passed=True, silent=False)
+    for name, agent in (("20270101_b", "llm-ollama:qwen3:8b"), ("20270101_c", "oracle")):
+        make_run(tmp_path, name, agent=agent, passed=True, silent=False)
+        result = tmp_path / name / "result.json"
+        record = json.loads(result.read_text())
+        record["fault"] = "rate_limit-middle-transient"
+        record["fault_detail"] = {"type": "rate_limit", "position": "middle", "persistence": "transient", "fired": 1}
+        result.write_text(json.dumps(record))
+    [row] = dashboard.collect(tmp_path)["recovery"]
+    assert row["agent"] == "llm-ollama:qwen3:8b" and row["counted"] == 1 and row["recovered"] == 1

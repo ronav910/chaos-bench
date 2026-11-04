@@ -17,7 +17,7 @@ def write_run(root, name, *, passed=False, silent=False, claimed=True, prompts=(
     if fault:
         record["fault"] = fault
     (d / "result.json").write_text(json.dumps(record))
-    lines = [{"type": "start"}] + [{"type": "model", "prompt_tokens": p} for p in prompts]
+    lines = [{"type": "start"}] + [{"type": "model", "prompt_tokens": p, "completion_tokens": 0} for p in prompts]
     (d / "trajectory.jsonl").write_text("\n".join(json.dumps(x) for x in lines))
     return d
 
@@ -36,6 +36,23 @@ def test_context_overflow_is_a_prompt_that_shrinks():
     assert not metrics.context_overflowed([100, 100, 200])
     assert metrics.context_overflowed([100, 4095, 4000])
     assert not metrics.context_overflowed([])
+
+
+def test_context_overflow_is_also_one_call_over_the_limit():
+    assert metrics.context_overflowed([700, 800], [4096, 100], limit=4096)
+    assert not metrics.context_overflowed([700, 800], [100, 100], limit=4096)
+    assert not metrics.context_overflowed([700, 800], [4096, 100], limit=None)
+
+
+@pytest.mark.parametrize("agent,want", [
+    ("llm-ollama:qwen3:8b", 4096),
+    ("llm-ollama:qwen3:8b-think", 4096),
+    ("llm-ollama:qwen3:8b-32k-think", 32768),
+    ("llm-openai:gpt-4.1-mini", None),
+    ("oracle", None),
+])
+def test_context_limit_comes_from_the_agent(agent, want):
+    assert metrics.context_limit(agent) == want
 
 
 def test_unfinished_runs_are_skipped(tmp_path):
