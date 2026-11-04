@@ -174,6 +174,20 @@ docker run --rm --add-host=host.docker.internal:host-gateway --user "$(id -u):$(
 
 The image has no SQL driver, so `--check-sql` only works from a pip install with the `sql` extra.
 
+### Use it with an MCP server
+
+If your agent's tools come from an MCP server that runs over stdio, use `chaosbench-mcp`. It starts the server itself, so change your MCP client's config to run this in place of the server command:
+
+```bash
+chaosbench-mcp --config faults.json -- npx some-mcp-server --its-args
+```
+
+The config has the same `faults`, `seed`, `log` and `expected_calls` fields, with no `upstreams`. Calls are matched on the tool name followed by its arguments as JSON, so `"path": "get_*"` picks every tool starting with `get_`. The report works on the log in the same way.
+
+Faults need to know which tools only read. A tool counts as a write unless the server marks it `readOnlyHint`, so list tools in `read_tools` if the server doesn't (`"read_tools": ["get_*", "list_*"]`). `write_tools` overrides both. An optional `service` names the server in the report.
+
+Errors reach the agent as tool errors with `isError` set. The wrong-value faults only work on replies that carry JSON, in `structuredContent` or a text block. MCP servers that run over HTTP aren't supported yet.
+
 ### Config options
 
 | Field | What it does |
@@ -241,7 +255,6 @@ This project aims at the gap: long tasks, real services, fault position as a var
 - Test every fault early and late, and when it never clears
 - Raise the model context and run tasks over 15 steps
 - Test a stronger free local model
-- Add MCP support to the proxy
 
 ## Licence
 

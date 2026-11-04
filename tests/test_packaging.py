@@ -30,13 +30,13 @@ def test_base_dependencies_are_only_what_the_proxy_needs():
     assert names == {"httpx", "starlette", "uvicorn"}
 
 
-@pytest.mark.parametrize("command", ["chaosbench", "chaosbench-proxy", "chaosbench-report"])
+@pytest.mark.parametrize("command", ["chaosbench", "chaosbench-proxy", "chaosbench-mcp", "chaosbench-report"])
 def test_commands_point_at_real_functions(command):
     module, _, function = PYPROJECT["scripts"][command].partition(":")
     assert callable(getattr(import_module(module), function))
 
 
-@pytest.mark.parametrize("module", ["chaosbench.faults.proxy", "chaosbench.faults.report"])
+@pytest.mark.parametrize("module", ["chaosbench.faults.proxy", "chaosbench.faults.mcp", "chaosbench.faults.report"])
 def test_proxy_and_report_import_without_benchmark_dependencies(module):
     result = run_blocked(f"import {module}")
     assert result.returncode == 0, result.stderr
