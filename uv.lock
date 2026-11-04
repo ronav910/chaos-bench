@@ -51,30 +51,46 @@ name = "chaosbench"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
-    { name = "fastapi" },
     { name = "httpx" },
+    { name = "starlette" },
+    { name = "uvicorn" },
+]
+
+[package.optional-dependencies]
+bench = [
+    { name = "fastapi" },
     { name = "openai" },
     { name = "psycopg", extra = ["binary"] },
     { name = "pydantic" },
     { name = "uvicorn", extra = ["standard"] },
 ]
-
-[package.optional-dependencies]
 dev = [
+    { name = "fastapi" },
+    { name = "openai" },
+    { name = "psycopg", extra = ["binary"] },
+    { name = "pydantic" },
     { name = "pytest" },
+    { name = "uvicorn", extra = ["standard"] },
+]
+sql = [
+    { name = "psycopg", extra = ["binary"] },
 ]
 
 [package.metadata]
 requires-dist = [
-    { name = "fastapi", specifier = ">=0.110" },
+    { name = "chaosbench", extras = ["bench"], marker = "extra == 'dev'" },
+    { name = "fastapi", marker = "extra == 'bench'", specifier = ">=0.110" },
     { name = "httpx", specifier = ">=0.27" },
-    { name = "openai", specifier = ">=1.40" },
-    { name = "psycopg", extras = ["binary"], specifier = ">=3.1" },
-    { name = "pydantic", specifier = ">=2.6" },
+    { name = "openai", marker = "extra == 'bench'", specifier = ">=1.40" },
+    { name = "psycopg", extras = ["binary"], marker = "extra == 'bench'", specifier = ">=3.1" },
+    { name = "psycopg", extras = ["binary"], marker = "extra == 'sql'", specifier = ">=3.1" },
+    { name = "pydantic", marker = "extra == 'bench'", specifier = ">=2.6" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8" },
-    { name = "uvicorn", extras = ["standard"], specifier = ">=0.29" },
+    { name = "starlette", specifier = ">=0.36" },
+    { name = "uvicorn", specifier = ">=0.29" },
+    { name = "uvicorn", extras = ["standard"], marker = "extra == 'bench'", specifier = ">=0.29" },
 ]
-provides-extras = ["dev"]
+provides-extras = ["sql", "bench", "dev"]
 
 [[package]]
 name = "click"

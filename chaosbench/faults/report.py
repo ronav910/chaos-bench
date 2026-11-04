@@ -1,14 +1,16 @@
 """Turn a proxy log into a report: what the agent did after each fault, and was the result right.
 
-    python -m chaosbench.faults.report faults.jsonl
-    python -m chaosbench.faults.report faults.jsonl --claimed success --check-http http://localhost:8001/check
-    python -m chaosbench.faults.report faults.jsonl --claimed success --check-sql "SELECT count(*) = 40 FROM rows" --dsn postgresql://...
+    chaosbench-report faults.jsonl
+    chaosbench-report faults.jsonl --claimed success --check-http http://localhost:8001/check
+    chaosbench-report faults.jsonl --claimed success --check-sql "SELECT count(*) = 40 FROM rows" --dsn postgresql://...
+
+`python -m chaosbench.faults.report` does the same. A SQL check needs the sql extra.
 
 The log shows what the agent did, not whether the result is right. Only a state check can show
 that, so without one the verdict is "unknown". An HTTP check passes on a 2xx reply, unless the
 JSON says {"ok": false}. A SQL check passes if the first column of the first row is true.
 
-Exit code: 1 for a silent failure, 2 if the check could not run, otherwise 0.
+Exit code: 1 for a silent failure, 2 if the log could not be read or the check could not run, otherwise 0.
 """
 
 from __future__ import annotations
@@ -113,7 +115,10 @@ def check_http(url: str) -> bool:
 
 
 def check_sql(query: str, dsn: str) -> bool:
-    import psycopg  # only customers using a SQL check need this
+    try:
+        import psycopg  # only customers using a SQL check need this
+    except ImportError:
+        raise RuntimeError("--check-sql needs psycopg. Install it with: pip install 'chaosbench[sql]'") from None
 
     with psycopg.connect(dsn, connect_timeout=10) as conn, conn.cursor() as cur:
         cur.execute(query)
@@ -150,9 +155,15 @@ def main(argv: Optional[list[str]] = None) -> None:
     if args.check_sql and not args.dsn:
         ap.error("--check-sql needs --dsn")
 
-    sessions = read_sessions(Path(args.log))
+    # Exit 2, not sys.exit(message): that exits 1, which would read as a silent failure.
+    try:
+        sessions = read_sessions(Path(args.log))
+    except (OSError, ValueError) as e:
+        print(f"Could not read {args.log}: {e}", file=sys.stderr)
+        sys.exit(2)
     if not sessions:
-        sys.exit(f"{args.log} is empty: the proxy has not handled any calls")
+        print(f"{args.log} is empty: the proxy has not handled any calls", file=sys.stderr)
+        sys.exit(2)
     report = build_report(sessions[-1])
 
     state_ok, check_error = None, None
