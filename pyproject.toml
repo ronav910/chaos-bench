@@ -1,22 +1,30 @@
 [project]
 name = "chaosbench"
 version = "0.1.0"
-description = "Benchmark for how LLM agents handle faults injected mid-task as task length scales"
+description = "Chaos testing for AI agents: an HTTP fault proxy for your own APIs, and a benchmark"
 requires-python = ">=3.11"
+# A plain install is the fault proxy and its report. The benchmark needs the bench extra.
 dependencies = [
-    "psycopg[binary]>=3.1",
     "httpx>=0.27",
+    "starlette>=0.36",
+    "uvicorn>=0.29",
+]
+
+[project.optional-dependencies]
+sql = ["psycopg[binary]>=3.1"]
+bench = [
+    "psycopg[binary]>=3.1",
     "openai>=1.40",
     "pydantic>=2.6",
     "fastapi>=0.110",
     "uvicorn[standard]>=0.29",
 ]
-
-[project.optional-dependencies]
-dev = ["pytest>=8"]
+dev = ["chaosbench[bench]", "pytest>=8"]
 
 [project.scripts]
-chaosbench = "chaosbench.run:main"
+chaosbench = "chaosbench.cli:main"
+chaosbench-proxy = "chaosbench.faults.proxy:main"
+chaosbench-report = "chaosbench.faults.report:main"
 
 [build-system]
 requires = ["hatchling"]

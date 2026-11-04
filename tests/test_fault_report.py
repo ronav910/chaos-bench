@@ -1,6 +1,7 @@
 """The report end to end: real proxy and upstream, real log, and a real check endpoint."""
 
 import json
+import sys
 
 import pytest
 from test_fault_adapters import Upstream
@@ -136,11 +137,25 @@ def test_json_output(log, capsys):
     assert data["verdict"] == "unknown" and data["faults"][0]["response"] == "recovered"
 
 
-def test_empty_log_is_a_clear_error(tmp_path):
+def test_empty_log_is_a_clear_error_not_a_silent_failure(tmp_path, capsys):
     empty = tmp_path / "e.jsonl"
     empty.write_text("")
-    with pytest.raises(SystemExit, match="empty"):
-        main([str(empty)])
+    assert run_main([empty]) == 2
+    assert "empty" in capsys.readouterr().err
+
+
+def test_unreadable_log_is_not_a_silent_failure(tmp_path, capsys):
+    assert run_main([tmp_path / "missing.jsonl"]) == 2
+    assert "Could not read" in capsys.readouterr().err
+    cut_off = tmp_path / "cut.jsonl"
+    cut_off.write_text('{"type": "call"')
+    assert run_main([cut_off]) == 2
+
+
+def test_sql_check_without_psycopg_says_what_to_install(log, monkeypatch, capsys):
+    monkeypatch.setitem(sys.modules, "psycopg", None)
+    assert run_main([log, "--check-sql", "SELECT 1", "--dsn", "postgresql://x"]) == 2
+    assert "chaosbench[sql]" in capsys.readouterr().out
 
 
 def test_sql_check_needs_a_dsn(log):

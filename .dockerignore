@@ -1,0 +1,6 @@
+# Only what the image needs, so runs/, .venv and .git stay out of the build.
+*
+!pyproject.toml
+!chaosbench
+**/__pycache__
+**/*.pyc

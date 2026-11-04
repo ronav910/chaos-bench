@@ -178,7 +178,10 @@ class FaultEngine:
         self.events: list[FaultEvent] = []
         self.calls = 0
         self._lock = threading.Lock()
-        self._log = Path(log_path).open("a") if log_path else None
+        self._log = None
+        if log_path:
+            Path(log_path).parent.mkdir(parents=True, exist_ok=True)
+            self._log = Path(log_path).open("a")
         self._snapshots: dict[str, Any] = {}
         self._keep_snapshots = any(s.type == "stale_data" for s in specs)
         self._states: dict[str, _State] = {}

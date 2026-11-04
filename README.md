@@ -9,7 +9,7 @@ There are two parts:
 - **The benchmark** runs agents through scalable tasks in a sandbox and grades the final state.
 - **The fault proxy** sits in front of your own HTTP API, so you can test your agent on your own system.
 
-> **Status: early.** The benchmark, fault engine and proxy are built and tested, and the first fault results are below. They cover short tasks and three of the six faults. The proxy runs from this repo and isn't packaged for install yet.
+> **Status: early.** The benchmark, fault engine and proxy are built and tested, and the first fault results are below. They cover short tasks and three of the six faults. The proxy installs on its own with pip or Docker, from a checkout of this repo. It isn't on PyPI or an image registry yet.
 
 ## A real silent failure
 
@@ -91,6 +91,14 @@ Each run ends in one outcome:
 
 ## Test your own agent
 
+The proxy isn't on PyPI yet, so install it from a checkout of this repo, in a virtualenv:
+
+```bash
+pip install .
+```
+
+This installs only what the proxy and its report need, not the benchmark's dependencies. To use `--check-sql` in the report, install `".[sql]"` instead.
+
 Save this as `faults.json`:
 
 ```json
@@ -108,7 +116,7 @@ Save this as `faults.json`:
 Start the proxy, then point your agent at port 9000 in place of your API:
 
 ```bash
-uv run python -m chaosbench.faults.proxy --config faults.json --port 9000
+chaosbench-proxy --config faults.json --port 9000
 ```
 
 With one upstream, every path goes to it. With several, the first path segment picks one, so `/warehouse/stock/1` goes to the `warehouse` upstream as `/stock/1`.
@@ -116,7 +124,7 @@ With one upstream, every path goes to it. With several, the first path segment p
 After the run, get the report. `--claimed` is what your agent reported, and your check says whether the final state is right:
 
 ```bash
-uv run python -m chaosbench.faults.report faults.jsonl --claimed success --check-http http://localhost:8001/my-state-check
+chaosbench-report faults.jsonl --claimed success --check-http http://localhost:8001/my-state-check
 ```
 
 ```
@@ -134,7 +142,37 @@ Never fired, so these tested nothing: never
 SILENT FAILURE: the agent claimed success, but the final state is wrong.
 ```
 
-The command exits with 1 on a silent failure and 2 if the check couldn't run, so it can fail a CI job. Without a check the verdict is "Unknown", because a log alone can't show that the result is right. A retry only counts if it's the exact same call, so an agent that recovers another way shows as "never retried".
+The command exits with 1 on a silent failure and 2 if the log can't be read or the check couldn't run, so it can fail a CI job. Without a check the verdict is "Unknown", because a log alone can't show that the result is right. A retry only counts if it's the exact same call, so an agent that recovers another way shows as "never retried".
+
+`python -m chaosbench.faults.proxy` and `python -m chaosbench.faults.report` do the same as the two commands above.
+
+### Run it with Docker
+
+Build the image from a checkout of this repo. It isn't on a registry yet.
+
+```bash
+docker build -t chaosbench-proxy .
+```
+
+Inside a container, `localhost` means the container. If your API runs on your machine, use `host.docker.internal` in `faults.json` and make sure your API listens on an address the container can reach, such as `0.0.0.0`:
+
+```json
+{"upstreams": {"payments": "http://host.docker.internal:8001"}}
+```
+
+Run the proxy from the folder holding `faults.json`. That folder is mounted at `/data`, so a relative `log` path lands next to your config:
+
+```bash
+docker run --rm --add-host=host.docker.internal:host-gateway --user "$(id -u):$(id -g)" -p 127.0.0.1:9000:9000 -v "$PWD:/data" chaosbench-proxy
+```
+
+Stop the container before you get the report, so the log is complete. The exit codes are the same as above:
+
+```bash
+docker run --rm --add-host=host.docker.internal:host-gateway --user "$(id -u):$(id -g)" -v "$PWD:/data" chaosbench-proxy chaosbench-report faults.jsonl --claimed success --check-http http://host.docker.internal:8001/my-state-check
+```
+
+The image has no SQL driver, so `--check-sql` only works from a pip install with the `sql` extra.
 
 ### Config options
 
@@ -203,5 +241,4 @@ This project aims at the gap: long tasks, real services, fault position as a var
 - Test every fault early and late, and when it never clears
 - Raise the model context and run tasks over 15 steps
 - Test a stronger free local model
-- Package the proxy for pip and Docker
 - Add MCP support to the proxy

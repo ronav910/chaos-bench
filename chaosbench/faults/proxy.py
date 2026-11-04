@@ -1,5 +1,6 @@
 """Generic HTTP fault proxy: sits in front of any HTTP upstream and injects faults.
 
+    chaosbench-proxy --config faults.json --port 9000
     python -m chaosbench.faults.proxy --config faults.json --port 9000
 
 With one upstream, every path is forwarded to it. With several, the first path segment picks
@@ -24,7 +25,9 @@ import argparse
 import asyncio
 import contextlib
 import json
+import signal
 import socket
+import sys
 import threading
 import time
 from typing import Any, Optional
@@ -176,8 +179,14 @@ def main(argv: Optional[list[str]] = None) -> None:
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=9000)
     args = ap.parse_args(argv)
-    with open(args.config) as f:
-        upstreams, engine = load_config(json.load(f))
+    try:
+        with open(args.config) as f:
+            upstreams, engine = load_config(json.load(f))
+    except (OSError, ValueError) as e:
+        sys.exit(f"chaosbench-proxy: could not start with {args.config}: {e}")
+    # uvicorn re-raises SIGTERM once it has shut down. By default that kills the process before
+    # the summary below is written, and `docker stop` sends SIGTERM, so exit normally instead.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     try:
         uvicorn.run(create_proxy(upstreams, engine), host=args.host, port=args.port, log_level="info")
     finally:
