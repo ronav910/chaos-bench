@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Label Runs</title>
+<style>
+:root { color-scheme: dark; --bg: #070708; --surface: #111113; --line: rgba(255,255,255,.14); --fg: #f4f4f2; --muted: #a2a2a6; --cta: #c8f031; --on-cta: #0b0d05; --silent: #ff4d5e; --honest: #ffb224; --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace; --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 var(--sans); }
+h1, h2, p { margin: 0; }
+h1 { font-size: 20px; } h2 { font-size: 13px; font-weight: 600; color: var(--muted); margin-bottom: 8px; }
+button, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--cta); outline-offset: 2px; }
+.page { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; max-width: 1280px; margin: 0 auto; padding: 16px; align-items: start; }
+.run, .form { display: grid; gap: 12px; min-width: 0; }
+.form { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow: auto; }
+.box { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px; min-width: 0; }
+.meta { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.warn { color: var(--honest); }
+pre { margin: 0; font: 12.5px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+details > summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--muted); }
+details[open] > summary { margin-bottom: 8px; }
+.step { display: grid; gap: 4px; padding: 10px 0; border-top: 1px solid var(--line); }
+.step:first-child { border-top: 0; padding-top: 0; }
+.step .name { font: 600 12.5px var(--mono); }
+.step .result { color: var(--muted); }
+.step.hit { border-left: 3px solid var(--silent); padding-left: 10px; }
+.tag { font: 600 12px var(--mono); color: var(--silent); }
+.choices { display: grid; gap: 6px; border: 0; padding: 0; margin: 0; }
+.choices legend { font-size: 13px; font-weight: 600; color: var(--muted); padding: 0; margin-bottom: 8px; }
+.choice { display: grid; grid-template-columns: 22px 1fr; gap: 6px; text-align: left; width: 100%; background: transparent; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; cursor: pointer; }
+.choice[aria-pressed="true"] { border-color: var(--cta); background: rgba(200,240,49,.1); }
+.choice kbd { font: 600 12px var(--mono); color: var(--muted); }
+.choice small { display: block; color: var(--muted); font-size: 12.5px; }
+textarea { width: 100%; min-height: 64px; background: transparent; border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.btn { background: transparent; border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; cursor: pointer; }
+.btn.primary { flex: 1; background: var(--cta); color: var(--on-cta); border-color: var(--cta); font-weight: 600; }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.error { color: var(--silent); font-size: 13px; }
+.bar { height: 4px; background: var(--line); border-radius: 2px; overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--cta); }
+@media (max-width: 860px) { .page { grid-template-columns: minmax(0, 1fr); } .form { position: static; max-height: none; } }
+</style>
+</head>
+<body>
+<main class="page">
+  <section class="run" aria-live="polite">
+    <div class="box"><h1 id="title"></h1><p class="meta" id="meta"></p></div>
+    <div class="box"><h2>The agent said</h2><p id="claim"></p></div>
+    <div class="box"><h2>The grader found</h2><pre id="checks"></pre></div>
+    <div class="box"><details><summary>The task</summary><pre id="prompt"></pre></details></div>
+    <div class="box"><h2>What it did</h2><div id="steps"></div></div>
+  </section>
+  <aside class="form box">
+    <p class="meta" id="progress"></p>
+    <div class="bar"><i id="bar"></i></div>
+    <fieldset class="choices" id="causes"><legend>Main reason it went wrong (keys 1 to 7)</legend></fieldset>
+    <fieldset class="choices" id="roles"><legend>Did the fault matter? (keys Q, W, E, R)</legend></fieldset>
+    <label><span class="meta">Note (optional)</span><textarea id="note" maxlength="2000"></textarea></label>
+    <p class="error" id="error" role="alert" hidden></p>
+    <div class="row">
+      <button class="btn" id="prev" type="button">Back</button>
+      <button class="btn primary" id="save" type="button">Save and next</button>
+      <button class="btn" id="next" type="button">Skip</button>
+    </div>
+  </aside>
+</main>
+<script>
+const DATA = /*__DATA__*/null;
+const $ = (id) => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => { const n = document.createElement(tag); for (const [k, v] of Object.entries(props)) { if (k === "class") n.className = v; else if (k === "text") n.textContent = v; else if (k.startsWith("on")) n.addEventListener(k.slice(2), v); else n.setAttribute(k, v); } n.append(...kids); return n; };
+const labels = DATA.labels;
+const ROLE_KEYS = ["q", "w", "e", "r"];
+let at = Math.max(0, DATA.runs.findIndex((r) => !labels[r.id]));
+let cause = null, role = null;
+
+function pressed(box, value) { for (const b of box.querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.value === value)); }
+function pickCause(value) { cause = value; pressed($("causes"), value); refresh(); }
+function pickRole(value) { role = value; pressed($("roles"), value); refresh(); }
+function refresh() {
+  const r = DATA.runs[at];
+  $("save").disabled = !r || !cause || (r.fault && !role) || (cause === "other" && !$("note").value.trim());
+}
+
+function show() {
+  const r = DATA.runs[at], done = DATA.runs.filter((x) => labels[x.id]).length;
+  $("progress").textContent = `Run ${DATA.runs.length ? at + 1 : 0} of ${DATA.runs.length}. ${done} labelled.`;
+  $("bar").style.width = `${DATA.runs.length ? 100 * done / DATA.runs.length : 0}%`;
+  $("error").hidden = true;
+  if (!r) { $("title").textContent = "No failed runs to label."; return; }
+  $("title").textContent = `${r.family}, about ${r.expected} steps`;
+  $("meta").replaceChildren(`${r.agent}, seed ${r.seed}, stopped: ${r.stop}${r.fault ? `, fault: ${r.fault}` : ""}`, ...(r.overflow ? [el("span", { class: "warn", text: ". Went over the memory limit, so it may have lost messages." })] : []));
+  $("claim").textContent = `${r.claimed === null ? "Never reported back." : `success=${r.claimed}.`} ${r.summary || ""}`;
+  $("checks").textContent = Object.keys(r.checks).length ? JSON.stringify(r.checks, null, 1) : "The final data is right.";
+  $("prompt").textContent = r.prompt;
+  let call = 0;
+  $("steps").replaceChildren(...r.steps.map((s) => {
+    if (s.kind === "text") return el("div", { class: "step" }, el("pre", { class: "result", text: s.text }));
+    call += 1;
+    const hit = r.hits.find((h) => h.call === call);
+    return el("div", { class: hit ? "step hit" : "step" },
+      ...(hit ? [el("span", { class: "tag", text: `Fault here: ${hit.fault}${hit.detail ? `, ${hit.detail}` : ""}` })] : []),
+      el("span", { class: "name", text: `${call}. ${s.name}` }), el("pre", { text: s.args }), el("pre", { class: "result", text: s.result }));
+  }));
+  $("roles").hidden = !r.fault;
+  const saved = labels[r.id];
+  $("note").value = saved?.note ?? "";
+  pickCause(saved?.cause ?? null);
+  pickRole(saved?.fault_role ?? null);
+  window.scrollTo(0, 0);
+}
+
+function move(by) { at = Math.min(DATA.runs.length - 1, Math.max(0, at + by)); show(); }
+
+async function save() {
+  const r = DATA.runs[at];
+  if ($("save").disabled) return;
+  const body = { run: r.id, cause, fault_role: r.fault ? role : null, note: $("note").value };
+  try {
+    const reply = await fetch("/label", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    if (!reply.ok) throw new Error(await reply.text());
+    labels[r.id] = await reply.json();
+  } catch (e) {
+    $("error").textContent = `Not saved: ${e.message}. Is the labelling command still running?`;
+    $("error").hidden = false;
+    return;
+  }
+  const next = DATA.runs.findIndex((x, i) => i > at && !labels[x.id]);
+  at = next >= 0 ? next : Math.min(DATA.runs.length - 1, at + 1);
+  show();
+}
+
+$("causes").append(...Object.entries(DATA.causes).map(([key, [name, text]], i) => el("button", { class: "choice", type: "button", "data-value": key, "aria-pressed": "false", onclick: () => pickCause(key) },
+  el("kbd", { text: String(i + 1) }), el("span", { text: name }, el("small", { text })))));
+$("roles").append(...Object.entries(DATA.faultRoles).map(([key, name], i) => el("button", { class: "choice", type: "button", "data-value": key, "aria-pressed": "false", onclick: () => pickRole(key) },
+  el("kbd", { text: ROLE_KEYS[i].toUpperCase() }), el("span", { text: name }))));
+$("save").addEventListener("click", save);
+$("prev").addEventListener("click", () => move(-1));
+$("next").addEventListener("click", () => move(1));
+$("note").addEventListener("input", refresh);
+document.addEventListener("keydown", (e) => {
+  if (e.target.tagName === "TEXTAREA" || e.metaKey || e.ctrlKey || e.altKey) return;
+  const causes = Object.keys(DATA.causes), roles = Object.keys(DATA.faultRoles);
+  const n = Number(e.key);
+  if (n >= 1 && n <= causes.length) pickCause(causes[n - 1]);
+  else if (ROLE_KEYS.includes(e.key.toLowerCase()) && DATA.runs[at]?.fault) pickRole(roles[ROLE_KEYS.indexOf(e.key.toLowerCase())]);
+  else if (e.key === "Enter" && e.target.tagName !== "BUTTON") save();
+});
+show();
+</script>
+</body>
+</html>
