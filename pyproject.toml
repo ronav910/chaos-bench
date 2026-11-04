@@ -2,6 +2,7 @@
 name = "chaosbench"
 version = "0.1.0"
 description = "Chaos testing for AI agents: an HTTP fault proxy for your own APIs, and a benchmark"
+license = "MIT"
 requires-python = ">=3.11"
 # A plain install is the fault proxy and its report. The benchmark needs the bench extra.
 dependencies = [

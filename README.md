@@ -242,3 +242,7 @@ This project aims at the gap: long tasks, real services, fault position as a var
 - Raise the model context and run tasks over 15 steps
 - Test a stronger free local model
 - Add MCP support to the proxy
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).
