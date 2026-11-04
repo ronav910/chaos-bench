@@ -234,6 +234,7 @@ button.mark:hover { transform: scale(1.14); }
 .legend { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 13px; color: var(--muted); }
 .legend div { display: flex; align-items: center; gap: 6px; }
 .legend i { width: 12px; height: 12px; border-radius: 4px; display: block; }
+.cases .verdict code { display: none; }
 .outcome-row { display: grid; grid-template-columns: auto 1fr; gap: 12px; align-items: start; }
 .outcome-row > div { display: grid; gap: 2px; min-width: 0; }
 .outcome-row b { font-weight: 600; font-size: 15px; }
@@ -399,6 +400,12 @@ footer { color: var(--faint); font-size: 13px; max-width: 70ch; margin-top: 26px
   .j-step:nth-child(even)::after { top: auto; bottom: -5px; }
 }
 
+/* On a desktop screen, the page runs edge to edge. */
+@media (min-width: 881px) {
+  .page { padding-inline: 0; }
+  main { max-width: none; border-inline: 0; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .tab-text, .cta-label, .cta-icon, .cta-icon svg { transition: none; }
   html { scroll-behavior: auto; }
@@ -556,7 +563,7 @@ footer { color: var(--faint); font-size: 13px; max-width: 70ch; margin-top: 26px
   </section>
 
   <section class="view" id="v-results">
-    <div class="page-head"><div><h1>Results</h1><p>Baseline runs with no faults injected. Small sample, so read these as early signals.</p></div><div class="glass chips" id="filters" role="group" aria-label="Filter by thinking setting"></div></div>
+    <div class="page-head"><div><h1>Results</h1><p>How often the AI got the job right, with nothing broken on purpose. Small sample, so read these as early signals.</p></div><div class="glass chips" id="filters" role="group" aria-label="Filter by thinking setting"></div></div>
     <div class="grid g4" id="r-stats"></div>
     <div class="glass panel"><h2>Where it breaks as tasks get longer</h2><p>Each square is one run. Select one to open it in Runs.</p><div class="scroll"><table class="matrix" id="matrix"></table></div><div class="legend" id="r-key"></div></div>
     <div class="grid g2">
@@ -567,7 +574,7 @@ footer { color: var(--faint); font-size: 13px; max-width: 70ch; margin-top: 26px
   </section>
 
   <section class="view" id="v-runs">
-    <div class="page-head"><div><h1>Runs</h1><p>Every model run. Pick one and press play to replay it call by call, then see what it claimed next to what was true.</p></div></div>
+    <div class="page-head"><div><h1>Runs</h1><p>Every run so far. Pick one and press play to replay it call by call, then see what it claimed next to what was true.</p></div></div>
     <div class="glass run-stats" id="run-stats"></div>
     <div class="explorer">
       <div class="glass panel">
@@ -586,7 +593,7 @@ footer { color: var(--faint); font-size: 13px; max-width: 70ch; margin-top: 26px
   </section>
 
   <section class="view" id="v-compare">
-    <div class="page-head"><div><h1>Compare</h1><p>The same model with thinking off and on. Thinking lets it reason before each action, which costs far more time.</p></div></div>
+    <div class="page-head"><div><h1>Compare</h1><p>The same AI model with thinking off and on. Thinking lets it reason before each action, which takes far longer.</p></div></div>
     <div class="glass panel"><h2>Average time per run</h2><div class="legend" id="cmp-key"></div><div class="bars" id="cmp-bars"></div></div>
     <div class="glass panel"><h2>Side by side</h2><p>Runs that overflowed the model’s memory are left out. “Not run” means there are no counted runs for that setting yet.</p><div class="scroll"><table id="cmp-table" style="min-width:680px"></table></div></div>
   </section>
@@ -778,7 +785,7 @@ function pickFault(key) {
 }
 function caseCard(r, i) {
   return el("article", { class: "case" },
-    el("div", { class: "case-top" }, el("span", { text: `${runTitle(r)} · ${runSub(r)}` }), el("button", { class: "text-btn", type: "button", text: "Replay this run", onclick: () => openRun(r.id) }), el("span", { class: "ghost-no", "aria-hidden": "true", text: `0${i + 1}` })),
+    el("div", { class: "case-top" }, el("span", { text: `${runTitle(r)} · ${r.model}` }), el("button", { class: "text-btn", type: "button", text: "Replay this run", onclick: () => openRun(r.id) }), el("span", { class: "ghost-no", "aria-hidden": "true", text: `0${i + 1}` })),
     versus(r));
 }
 function equalizeCases() {
@@ -804,10 +811,10 @@ function renderHome() {
     el("div", { class: "stat-value" }, el("span", { "data-count": String(value), text: String(value) }), ...(unit ? [el("small", { text: unit })] : [])),
     el("div", { class: "stat-title", text: title }),
     el("div", { class: "stat-trend", "data-tone": trend.tone }, el("i", { "aria-hidden": "true" }, navIcon(trend.icon)), el("span", {}, el("b", { text: trend.head }), ` ${note}`)));
-  const cards = [card(valid.length ? Math.round(100 * silent / valid.length) : 0, "%", "Silent failure rate", { ...FLAT, head: `${silent} of ${valid.length}` }, "counted runs")];
-  if (onShort.length && offShort.length) cards.push(card(rate(onShort), "%", "Correct, ~5 steps, thinking on", points(rate(onShort), rate(offShort)), `vs thinking off, ${plural(onShort.length, "run")}`));
-  if (onShort.length && onLong.length) cards.push(card(rate(onLong), "%", "Correct, ~15 steps, thinking on", points(rate(onLong), rate(onShort)), `vs ~5 steps, ${plural(onLong.length, "run")}`));
-  cards.push(card(faultRuns, "", faultRuns ? "Counted fault runs" : "Fault runs so far", { ...FLAT, head: String(FAULTS.length) }, "fault types ready"));
+  const cards = [card(valid.length ? Math.round(100 * silent / valid.length) : 0, "%", "Reported success over wrong data", { ...FLAT, head: `${silent} of ${valid.length}` }, "runs with nothing broken on purpose")];
+  if (onShort.length && offShort.length) cards.push(card(rate(onShort), "%", "Got short jobs right, with extra reasoning", points(rate(onShort), rate(offShort)), `vs without it, ${plural(onShort.length, "run")}`));
+  if (onShort.length && onLong.length) cards.push(card(rate(onLong), "%", "Got longer jobs right, with extra reasoning", points(rate(onLong), rate(onShort)), `vs short jobs, ${plural(onLong.length, "run")}`));
+  cards.push(card(faultRuns, "", faultRuns ? "Runs with a fault injected" : "Fault runs so far", { ...FLAT, head: String(FAULTS.length) }, "kinds of fault to test"));
   $("home-stats").replaceChildren(...cards);
   $("home-cases").replaceChildren(...pickCases().map(caseCard));
 
@@ -1168,7 +1175,7 @@ function renderHeat() {
   const t = $("heat");
   const cols = POSITIONS.flatMap(([position, p]) => LASTS.map(([persistence, l]) => ({ position, persistence, label: `${p}, ${l}` })));
   t.append(el("thead", {}, el("tr", {}, el("th", { text: "Fault" }), ...cols.map((c) => el("th", { text: c.label })))));
-  t.append(el("tbody", {}, ...FAULTS.map(([key]) => el("tr", {}, el("td", { text: key }), ...cols.map((c) => {
+  t.append(el("tbody", {}, ...FAULTS.map(([key, name]) => el("tr", {}, el("td", { text: name }), ...cols.map((c) => {
     const here = FAULT_RUNS.filter((r) => r.faultDetail?.type === key && r.faultDetail.position === c.position && r.faultDetail.persistence === c.persistence);
     return el("td", {}, here.length ? el("div", { class: "cell", style: "justify-content:center" }, ...here.map(mark)) : el("span", { class: "blank", "data-tip": `${key}, ${c.label}: no runs yet` }));
   })))));
