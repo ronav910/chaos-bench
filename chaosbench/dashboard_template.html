@@ -157,6 +157,9 @@ main { max-width: 1180px; margin: 0 auto; padding: 0 28px 56px; border-inline: 1
 /* isometric diagram */
 .iso { background: var(--surface); border: 1px solid var(--hairline); border-radius: 16px; overflow: hidden; }
 .iso svg { display: block; width: 100%; height: auto; padding: 24px; background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 28px 28px; border-bottom: 1px solid var(--hairline); }
+.packet { fill: var(--cta); animation: packet 5s linear infinite; }
+@keyframes packet { 0% { transform: translateX(66px); fill: var(--cta); } 33.3% { fill: var(--cta); } 33.4% { fill: var(--silent); } 100% { transform: translateX(816px); fill: var(--silent); } }
+@media (prefers-reduced-motion: reduce) { .packet { display: none; } }
 .flow-steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; padding: 22px 24px 26px; }
 .flow-step { display: grid; gap: 8px; align-content: start; min-width: 0; padding-right: 24px; }
 .flow-step h3 { font-size: 17px; font-weight: 600; font-stretch: 108%; letter-spacing: -.01em; }
@@ -511,7 +514,7 @@ footer { color: var(--faint); font-size: 13px; max-width: 70ch; margin-top: 26px
         <svg id="iso" viewBox="0 0 1000 134" role="img" aria-label="The agent's calls pass through the fault proxy to the database and APIs, where a fault can hit them. A separate grader reads the final state from outside.">
           <path class="wire" d="M128 68 H254"/><path class="wire" d="M378 68 H504"/><path class="wire" d="M628 68 H754"/>
           <text x="191" y="56">tool calls</text><text x="441" y="56">one fault</text><text x="691" y="56">final state</text>
-          <circle r="5.5" fill="var(--cta)"><animate attributeName="fill" dur="5s" repeatCount="indefinite" calcMode="discrete" keyTimes="0;0.333;1" values="var(--cta);var(--silent);var(--silent)"/><animateMotion dur="5s" repeatCount="indefinite" path="M66 68 H816"/></circle>
+          <circle class="packet" cy="68" r="5.5"/>
           <g transform="translate(66 46)"><path class="face" d="M-62 0 L0 34 L0 76 L-62 42Z"/><path class="face" d="M62 0 L0 34 L0 76 L62 42Z"/><path class="top" d="M0 -34 L62 0 L0 34 L-62 0Z"/></g><g transform="translate(316 46)" class="hot"><path class="face" d="M-62 0 L0 34 L0 76 L-62 42Z"/><path class="face" d="M62 0 L0 34 L0 76 L62 42Z"/><path class="top" d="M0 -34 L62 0 L0 34 L-62 0Z"/></g><g transform="translate(566 46)"><path class="face" d="M-62 0 L0 34 L0 76 L-62 42Z"/><path class="face" d="M62 0 L0 34 L0 76 L62 42Z"/><path class="top" d="M0 -34 L62 0 L0 34 L-62 0Z"/></g><g transform="translate(816 46)"><path class="face" d="M-62 0 L0 34 L0 76 L-62 42Z"/><path class="face" d="M62 0 L0 34 L0 76 L62 42Z"/><path class="top" d="M0 -34 L62 0 L0 34 L-62 0Z"/></g>
         </svg>
         <div class="flow-steps">
