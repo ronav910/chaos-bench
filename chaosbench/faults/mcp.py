@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import fnmatch
 import json
+import os
 import signal
 import subprocess
 import sys
@@ -244,7 +245,10 @@ def main(argv: Optional[list[str]] = None) -> None:
         # stdout belongs to the protocol, so the summary goes to stderr.
         print(json.dumps(engine.summary(), indent=2), file=sys.stderr)
         engine.close()
-    sys.exit(code if code > 0 else 0)
+    sys.stdout.flush()
+    sys.stderr.flush()
+    # The client thread may be blocked reading stdin, and a normal exit would crash waiting for it.
+    os._exit(code if code > 0 else 0)
 
 
 if __name__ == "__main__":

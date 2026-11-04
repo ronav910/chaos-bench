@@ -222,3 +222,18 @@ def test_path_globs_match_on_the_tool_name_and_its_arguments(tmp_path):
     assert len(rig.server) == 1
     rig.proxy.from_client(call(2, "get_order", id=5))
     assert len(rig.server) == 1 and rig.sent()["result"]["isError"]
+
+
+def test_a_server_that_exits_ends_the_proxy_cleanly_while_the_client_stays_connected(tmp_path):
+    (tmp_path / "faults.json").write_text("{}")
+    env = {**os.environ, "PYTHONPATH": str(REPO)}
+    proc = subprocess.Popen([sys.executable, "-m", "chaosbench.faults.mcp", "--config", str(tmp_path / "faults.json"), "--", sys.executable, "-c", "import sys; sys.exit(3)"],
+                            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, cwd=tmp_path)
+    try:
+        assert proc.wait(timeout=30) == 3
+        assert b"Fatal Python error" not in proc.stderr.read()
+    finally:
+        proc.kill()
+        proc.stdin.close()
+        proc.stdout.close()
+        proc.stderr.close()
