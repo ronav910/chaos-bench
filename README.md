@@ -27,13 +27,14 @@ Baseline runs of `qwen3:8b`, a free local model, with **no faults injected**. Ea
 | Task | ~5 steps, thinking off | ~5 steps, thinking on | ~15 steps, thinking off | ~15 steps, thinking on |
 |---|---|---|---|---|
 | Invoice reconciliation | 2 of 2 | 2 of 2 | 0 of 2 | 0 of 3 |
-| Customer migration | 0 of 2 | Not counted | 0 of 2 | 0 of 1 |
-| Inventory sync | 0 of 2 | Not counted | 0 of 2 | Not counted |
-| Config rollout | 0 of 2 | 2 of 2 | 0 of 1 | 0 of 1 |
+| Customer migration | 0 of 2 | Not counted | 0 of 2 | 1 of 2 |
+| Inventory sync | 0 of 2 | Not counted | 0 of 2 | 0 of 2 |
+| Config rollout | 0 of 2 | 2 of 2 | 0 of 1 | 0 of 3 |
 
 - These are very small samples, so read them as early signals. They don't rank anything.
 - Every failure but one was silent: the agent claimed success. The exception is a thinking-on config rollout run at about 15 steps, which said it had failed.
-- 13 baseline runs aren't counted. They went over the 4096-token context that Ollama uses by default, which silently loses earlier messages, so they say little about the model. Those tasks are being rerun with a 32k context.
+- 13 baseline runs aren't counted. They went over the 4096-token context that Ollama uses by default, which silently loses earlier messages, so they say little about the model. The ~5 step runs still need rerunning with a 32k context.
+- Running out of memory doesn't explain the failures at about 15 steps. 8 thinking-on runs with a 32k context all fit: 1 was correct and the other 7 reported success over wrong data.
 
 ### With faults
 
