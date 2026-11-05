@@ -24,6 +24,7 @@ dev = ["chaosbench[bench]", "pytest>=8"]
 
 [project.scripts]
 chaosbench = "chaosbench.cli:main"
+chaosbench-plan = "chaosbench.plan:main"
 chaosbench-proxy = "chaosbench.faults.proxy:main"
 chaosbench-mcp = "chaosbench.faults.mcp:main"
 chaosbench-report = "chaosbench.faults.report:main"

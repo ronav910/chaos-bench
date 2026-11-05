@@ -232,6 +232,21 @@ uv run python -m chaosbench.run --family inventory_sync --agent llm --model olla
 
 Add `--thinking` to keep model reasoning on. Each run lands in `runs/`, with the task, every tool call and the grade.
 
+To run a whole test plan, add `--dry-run` first to see what it would do and how long it may take:
+
+```bash
+uv run python -m chaosbench.plan quick --model ollama:qwen3:8b-32k --thinking --dry-run
+```
+
+| Plan | What it runs |
+|---|---|
+| `baseline` | No faults, about 5 and 15 steps |
+| `quick` | Three faults that clear on retry, at each position, about 5 steps |
+| `full` | Every fault, position and persistence, about 5 and 15 steps |
+| `long` | A sample of faults on tasks of 80 and 150 steps |
+
+Run the same command again to pick up where it stopped. Baselines run first, and fault runs are skipped on tasks whose baseline didn't pass, since they wouldn't count. Pass `--all-faults` to run them anyway.
+
 See the numbers, or build the dashboard at `site/index.html`:
 
 ```bash

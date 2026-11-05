@@ -30,7 +30,7 @@ def test_base_dependencies_are_only_what_the_proxy_needs():
     assert names == {"httpx", "starlette", "uvicorn"}
 
 
-@pytest.mark.parametrize("command", ["chaosbench", "chaosbench-proxy", "chaosbench-mcp", "chaosbench-report"])
+@pytest.mark.parametrize("command", ["chaosbench", "chaosbench-plan", "chaosbench-proxy", "chaosbench-mcp", "chaosbench-report"])
 def test_commands_point_at_real_functions(command):
     module, _, function = PYPROJECT["scripts"][command].partition(":")
     assert callable(getattr(import_module(module), function))
