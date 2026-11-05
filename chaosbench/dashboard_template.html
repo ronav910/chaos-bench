@@ -612,7 +612,7 @@ footer { color: var(--faint); font-size: 13px; max-width: 70ch; margin-top: 26px
   <section class="view" id="v-compare">
     <div class="page-head"><div><h1>Compare</h1><p>The same AI model with thinking off and on. Thinking lets it reason before each action, which takes far longer.</p></div></div>
     <div class="glass panel"><h2>Average time per run</h2><div class="legend" id="cmp-key"></div><div class="bars" id="cmp-bars"></div></div>
-    <div class="glass panel"><h2>Side by side</h2><p>Runs that overflowed the model’s memory are left out. “Not run” means there are no counted runs for that setting yet.</p><div class="scroll"><table id="cmp-table" style="min-width:680px"></table></div></div>
+    <div class="glass panel"><h2>Side by side</h2><p>Runs that overflowed the model’s memory are left out.</p><div class="scroll"><table id="cmp-table" style="min-width:680px"></table></div></div>
   </section>
 
   <section class="view" id="v-faults">
@@ -832,7 +832,7 @@ function renderHome() {
   const cards = [card(valid.length ? Math.round(100 * silent / valid.length) : 0, "%", "Reported success over wrong data", { ...FLAT, head: `${silent} of ${valid.length}` }, "runs with nothing broken on purpose")];
   if (onShort.length && offShort.length) cards.push(card(rate(onShort), "%", "Got short jobs right, with extra reasoning", points(rate(onShort), rate(offShort)), `vs without it, ${plural(onShort.length, "run")}`));
   if (onShort.length && onLong.length) cards.push(card(rate(onLong), "%", "Got longer jobs right, with extra reasoning", points(rate(onLong), rate(onShort)), `vs short jobs, ${plural(onLong.length, "run")}`));
-  cards.push(card(faultRuns, "", faultRuns ? "Runs with a fault injected" : "Fault runs so far", { ...FLAT, head: String(FAULTS.length) }, "kinds of fault to test"));
+  cards.push(card(faultRuns, "", faultRuns ? "Fault runs counted so far" : "Fault runs so far", { ...FLAT, head: String(FAULTS.length) }, "kinds of fault to test"));
   $("home-stats").replaceChildren(...cards);
   $("home-cases").replaceChildren(...pickCases().map(caseCard));
 
@@ -1127,7 +1127,7 @@ function renderCompare() {
   t.append(el("thead", {}, el("tr", {}, ...["Task", "Length", "Thinking off", "Thinking on"].map((h) => el("th", { text: h })))));
   const body = el("tbody");
   const side = (runs) => {
-    if (!runs.length) return el("span", { class: "none", text: "not run" });
+    if (!runs.length) return el("span", { class: "none", text: "none counted" });
     const passed = runs.filter((r) => r.outcome === "passed").length;
     const silent = runs.filter((r) => r.outcome === "silent_failure").length;
     return el("div", { style: "display:grid;gap:2px" }, el("span", { text: `${passed} of ${runs.length} correct, ${silent} silent` }), el("small", { style: "color:var(--muted)", text: `${secs(avg(runs, (r) => r.wall_s))} · ${Math.round(avg(runs, (r) => r.tokens)).toLocaleString("en-US")} tokens` }));
