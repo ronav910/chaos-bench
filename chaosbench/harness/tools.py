@@ -8,6 +8,7 @@ agent can see them and recover; they never raise into the agent loop.
 from __future__ import annotations
 
 import json
+import threading
 from typing import Any, Optional, Sequence
 from urllib.parse import urlsplit
 
@@ -161,6 +162,9 @@ class Toolbox:
     def run_sql(self, query: str) -> str:
         if not isinstance(query, str) or not query.strip():
             raise ToolError("query must be a non-empty string")
+        # The agent can lift the server-side timeout with SET, even in the same call, so cancel from here too.
+        watchdog = threading.Timer(STATEMENT_TIMEOUT_MS / 1000 + 1, lambda: self.conn.cancel_safe())
+        watchdog.start()
         try:
             with self.conn.cursor() as cur:
                 cur.execute(query)
@@ -172,8 +176,13 @@ class Toolbox:
                     "rows": [list(r) for r in rows[: self.row_cap]],
                     "truncated": len(rows) > self.row_cap,
                 }, default=str)
+        except psycopg.errors.QueryCanceled:
+            return "ERROR: canceling statement due to statement timeout"
         except psycopg.Error as e:
             return f"ERROR: {str(e).strip()}"
+        finally:
+            watchdog.cancel()
+            watchdog.join()  # so a late cancel can't land on the next statement
 
     def http_request(self, method: str, path: str, body: Optional[dict] = None,
                      service: Optional[str] = None) -> str:
