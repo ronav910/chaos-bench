@@ -74,7 +74,7 @@ def model_run(run_dir: Path) -> Optional[dict[str, Any]]:
     return {
         "fault": None if run.fault == "none" else run.fault, "faultDetail": result.get("fault_detail"),
         "notExercised": run.not_exercised, "faultEvents": fault_events,
-        "id": run.dir, "family": run.family, "model": run.agent.removeprefix("llm-ollama:").removesuffix("-think"),
+        "id": run.dir, "agent": run.agent, "family": run.family, "model": run.agent.removeprefix("llm-ollama:").removesuffix("-think"),
         "thinking": run.agent.endswith("-think"), "size": run.size, "seed": run.seed,
         "expected": run.expected_steps, "length": nearest_length(run.expected_steps), "outcome": run.outcome,
         "score": run.score, "steps": run.steps, "stop": run.stop_reason, "overflow": run.context_overflow,

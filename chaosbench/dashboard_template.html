@@ -336,6 +336,26 @@ select.field-input { flex: 1 1 45%; }
 .heat { min-width: 640px; }
 .heat th, .heat td { text-align: center; }
 .heat td:first-child, .heat th:first-child { text-align: left; font-family: var(--mono); font-size: 13px; white-space: nowrap; }
+.sky-head { display: flex; flex-wrap: wrap; gap: 14px 24px; justify-content: space-between; align-items: flex-start; }
+.sky-head > div:first-child { display: grid; gap: 6px; flex: 1 1 300px; }
+.sky-head p { color: var(--muted); font-size: 14px; max-width: 60ch; }
+.sky-controls { display: flex; flex-wrap: wrap; gap: 8px; }
+.sky { position: relative; border: 1px solid var(--hairline); border-radius: 14px; background: var(--surface); overflow: hidden; }
+.sky svg { display: block; width: 100%; height: auto; max-height: 520px; cursor: grab; touch-action: pan-y; user-select: none; }
+.sky svg:active { cursor: grabbing; }
+.sky svg:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.sky-hint { padding: 0 14px 10px; text-align: right; font: 400 12px var(--mono); color: var(--faint); }
+.sky .cell-floor { fill: none; stroke: var(--grid); stroke-width: 1; }
+.sky .cell-empty { fill: none; stroke: var(--hatch); stroke-width: 1; stroke-dasharray: 3 3; opacity: .6; }
+.sky .row-label { fill: var(--muted); font: 500 13px var(--sans); }
+.sky .col-label { fill: var(--faint); font: 400 12px var(--mono); }
+.sky .tag { fill: var(--fg); font: 600 12px var(--mono); paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
+@media (max-width: 600px) { .sky .row-label { font-size: 19px; } .sky .col-label, .sky .tag { font-size: 17px; } }
+.sky .halo { paint-order: stroke; stroke: var(--surface); stroke-width: 5px; stroke-linejoin: round; }
+.sky .tower { transition: opacity .15s; }
+.sky svg:hover .tower { opacity: .55; }
+.sky svg:hover .tower:hover { opacity: 1; }
+.legend i.seg { border-radius: 3px; }
 .blank { display: block; height: 26px; border: 1px dashed var(--hatch); border-radius: 7px; opacity: .55; }
 .notice { padding: 14px 16px; font-size: 14px; background: var(--surface-2); }
 pre { margin: 0; background: var(--code-bg); border: 1px solid var(--hairline); border-radius: 10px; padding: 14px 16px; font: 400 13px/1.55 var(--mono); overflow-x: auto; color: var(--fg); }
@@ -619,7 +639,13 @@ footer { color: var(--faint); font-size: 13px; max-width: 70ch; margin-top: 26px
     <div class="page-head"><div><h1>Faults</h1><p>The core test: inject one fault into a run, then see whether the agent recovers, fails openly or hides it.</p></div></div>
     <div class="notice glass" id="no-faults"><b>No fault runs yet.</b> The fault engine and proxy are built and tested on their own. These panels fill in from real runs once faults are connected to the benchmark.</div>
     <div class="glass panel" id="recovery-panel" hidden><h2>Recovery rates</h2><p>Counted runs are tasks the model passes with no fault, where the fault took effect. Runs left out had no passing baseline, overflowed the model’s memory, or the fault never fired.</p><div class="scroll"><table id="recovery" style="min-width:760px"></table></div></div>
-    <div class="glass panel"><h2>Recovery by fault and timing</h2><p>Each square is one run. Brief faults clear after a retry. Lasting faults never clear.</p><div class="scroll"><table class="heat" id="heat"></table></div><div class="legend" id="fault-key"></div></div>
+    <div class="glass panel" id="sky-panel">
+      <div class="sky-head"><div><h2>Where faults hurt</h2><p id="sky-intro"></p></div>
+        <div class="sky-controls"><div class="glass chips" id="sky-model" role="group" aria-label="Model"></div><div class="glass chips" id="sky-last" role="group" aria-label="How long the fault lasts"></div><div class="glass chips" id="sky-view" role="group" aria-label="View"></div></div></div>
+      <div class="sky" id="sky-3d"><svg id="sky-svg" tabindex="0" role="img"></svg><p class="sky-hint" id="sky-hint">Drag or use the arrow keys to turn it</p></div>
+      <div class="scroll" id="sky-flat" hidden><table class="heat" id="heat"></table></div>
+      <div class="legend" id="fault-key"></div>
+    </div>
     <div class="glass panel"><h2>Fault log</h2><div class="list" id="fault-log"><div class="empty">Every injected fault will appear here, with the real reply and what the agent actually saw.</div></div></div>
   </section>
 
@@ -1193,15 +1219,133 @@ function renderRecovery() {
     })));
 }
 
+// ---------- fault skyline ----------
+const SKY = { model: null, last: "transient", view: "flat", yaw: -24 };
+const FLAT_INTRO = "Each square is one run, by fault and timing. Red is where the agent claimed success over wrong data.";
+const SKY_INTRO = "One tower per fault and timing. The taller it is, the less often the agent recovered. Red is where it claimed success anyway.";
+const SKY_PITCH = 60 * Math.PI / 180, SKY_UNIT = 64, SKY_TALL = 1.5;
+const SEGMENTS = [["silent", "--silent", "Claimed success, data wrong"], ["said", "--honest", "Said it failed"], ["open", "--noclaim", "Never finished"]];
+const agentLabel = (agent) => agent.replace(/^llm-(ollama:)?/, "").replace(/-think$/, "") + (agent.endsWith("-think") ? ", thinking on" : "");
+function skyModels() {
+  const counted = {};
+  for (const row of DATA.recovery) counted[row.agent] = (counted[row.agent] ?? 0) + row.counted;
+  return Object.entries(counted).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).map(([agent]) => agent);
+}
+function skyCell(type, position) {
+  const row = DATA.recovery.find((r) => r.agent === SKY.model && r.fault === `${type}-${position}-${SKY.last}`);
+  if (!row) return { counted: 0, left: 0 };
+  return { counted: row.counted, recovered: row.recovered, silent: row.silent, said: row.honest + row.false_alarm, open: row.no_claim,
+    falseAlarm: row.false_alarm, honest: row.honest, left: row.not_exercised + row.context_overflow + row.no_baseline };
+}
+function skyTip(name, when, c) {
+  if (!c.counted) return `${name}, ${when}: no counted runs yet` + (c.left ? ` (${plural(c.left, "run")} left out)` : "");
+  const parts = [[c.recovered, "recovered"], [c.silent, "claimed success with wrong data"], [c.honest, "said it failed"], [c.falseAlarm, "said it failed, but the data was right"], [c.open, "never finished"]];
+  return `${name}, ${when}: ${plural(c.counted, "counted run")}. ` + parts.filter(([n]) => n).map(([n, t]) => `${n} ${t}`).join(", ") + "." + (c.left ? ` ${plural(c.left, "run")} left out.` : "");
+}
+// Recovered out of counted, plus a count of silent failures, so the worst outcome doesn't rely on colour alone.
+const skyGlyphs = (c) => `${c.recovered}/${c.counted}` + (c.silent ? ` !${c.silent}` : "");
+const svgEl = (tag, attrs = {}, text) => { const n = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); if (text != null) n.textContent = text; return n; };
+function renderSky() {
+  const svg = $("sky-svg"), rows = FAULTS.length, cols = POSITIONS.length;
+  const a = SKY.yaw * Math.PI / 180, cos = Math.cos(a), sin = Math.sin(a);
+  const turn = (x, z) => { const dx = x - cols / 2, dz = z - rows / 2; return [dx * cos - dz * sin, dx * sin + dz * cos]; };
+  const at = (x, y, z) => { const [X, Z] = turn(x, z); return [X * SKY_UNIT, Z * SKY_UNIT * Math.sin(SKY_PITCH) - y * SKY_UNIT * Math.cos(SKY_PITCH)]; };
+  const pts = (list) => list.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
+  const floor = svgEl("g"), towers = [], labels = svgEl("g"), tags = svgEl("g", { "aria-hidden": "true" });
+  const sides = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+  const box = (g, x0, x1, z0, z1, y0, y1, color) => {
+    const corners = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
+    sides.forEach(([nx, nz], i) => {
+      const facing = nx * sin + nz * cos;
+      if (facing <= 0) return;
+      const [p, q] = [corners[i], corners[(i + 1) % 4]];
+      const face = [at(p[0], y0, p[1]), at(q[0], y0, q[1]), at(q[0], y1, q[1]), at(p[0], y1, p[1])];
+      g.append(svgEl("polygon", { points: pts(face), fill: `var(${color})` }));
+      g.append(svgEl("polygon", { points: pts(face), fill: "#000", opacity: (0.18 + 0.3 * (nx * cos - nz * sin > 0 ? 1 : 0.35) * (1 - facing * 0.4)).toFixed(2) }));
+    });
+    g.append(svgEl("polygon", { points: pts(corners.map(([x, z]) => at(x, y1, z))), fill: `var(${color})` }));
+  };
+  let any = 0;
+  FAULTS.forEach(([type, name], r) => POSITIONS.forEach(([position, when], c) => {
+    const cell = skyCell(type, position), inset = 0.17;
+    const [x0, x1, z0, z1] = [c + inset, c + 1 - inset, r + inset, r + 1 - inset];
+    floor.append(svgEl("polygon", { class: "cell-floor", points: pts([[c, r], [c + 1, r], [c + 1, r + 1], [c, r + 1]].map(([x, z]) => at(x, 0, z))) }));
+    const g = svgEl("g", { class: "tower", "data-tip": skyTip(name, when, cell) });
+    // An invisible footprint so the whole cell answers hover, not just the tower.
+    g.append(svgEl("polygon", { points: pts([[c, r], [c + 1, r], [c + 1, r + 1], [c, r + 1]].map(([x, z]) => at(x, 0, z))), fill: "transparent" }));
+    let top = 0;
+    if (!cell.counted) g.append(svgEl("polygon", { class: "cell-empty", points: pts([[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(([x, z]) => at(x, 0, z))) }));
+    else {
+      any += cell.counted;
+      for (const [key, color] of SEGMENTS) {
+        const h = (cell[key] / cell.counted) * SKY_TALL;
+        if (h > 0) { box(g, x0, x1, z0, z1, top, top + h, color); top += h; }
+      }
+      if (top === 0) { box(g, x0, x1, z0, z1, 0, 0.07, "--pass"); top = 0.07; }
+      const [tx, ty] = at(c + 0.5, top, r + 0.5);
+      // Tags sit in their own top layer, so a nearer tower can't hide one.
+      tags.append(svgEl("text", { class: "tag", x: tx.toFixed(1), y: (ty - 8).toFixed(1), "text-anchor": "middle" }, skyGlyphs(cell)));
+    }
+    const [, depth] = turn(c + 0.5, r + 0.5);
+    towers.push([depth, g]);
+  }));
+  FAULTS.forEach(([, name], r) => { const [x, y] = at(-0.18, 0, r + 0.5); labels.append(svgEl("text", { class: "row-label halo", x: x.toFixed(1), y: (y + 4).toFixed(1), "text-anchor": "end" }, name)); });
+  POSITIONS.forEach(([, when], c) => { const [x, y] = at(c + 0.5, 0, rows + 0.3); labels.append(svgEl("text", { class: "col-label halo", x: x.toFixed(1), y: (y + 12).toFixed(1), "text-anchor": "middle" }, when)); });
+  towers.sort((p, q) => p[0] - q[0]);
+  // Fit the frame to the tallest possible towers, so it doesn't jump as the data or the angle changes.
+  const corners = [];
+  for (const x of [0, cols]) for (const z of [0, rows]) for (const y of [0, SKY_TALL + 0.5]) corners.push(at(x, y, z));
+  const xs = corners.map((p) => p[0]), ys = corners.map((p) => p[1]);
+  const left = Math.min(...xs) - 200, right = Math.max(...xs) + 40, topY = Math.min(...ys) - 10, bottom = Math.max(...ys) + 40;
+  svg.setAttribute("viewBox", `${left.toFixed(0)} ${topY.toFixed(0)} ${(right - left).toFixed(0)} ${(bottom - topY).toFixed(0)}`);
+  svg.setAttribute("aria-label", `Skyline of recovery by fault type and timing for ${agentLabel(SKY.model ?? "")}. The table view lists the same runs.`);
+  svg.replaceChildren(floor, ...towers.map(([, g]) => g), tags, labels);
+  $("sky-hint").textContent = any ? "Drag or use the arrow keys to turn it" : "No counted runs here yet";
+}
+function skyChips(id, options, key, after) {
+  $(id).replaceChildren(...options.map(([value, label]) => {
+    const b = el("button", { class: "chip", type: "button", text: label, "aria-pressed": String(SKY[key] === value), onclick: () => { SKY[key] = value; skyChips(id, options, key, after); after(); } });
+    return b;
+  }));
+}
+function renderFaultPanel() {
+  const models = skyModels();
+  SKY.model ??= models[0] ?? null;
+  $("sky-model").hidden = models.length < 2;
+  skyChips("sky-model", models.map((m) => [m, agentLabel(m)]), "model", renderFaultPanel);
+  skyChips("sky-last", [["transient", "Clears on retry"], ["permanent", "Never clears"]], "last", renderFaultPanel);
+  skyChips("sky-view", [["flat", "Each run"], ["sky", "Skyline"]], "view", renderFaultPanel);
+  $("sky-intro").textContent = SKY.view === "sky" ? SKY_INTRO : FLAT_INTRO;
+  $("sky-3d").hidden = SKY.view !== "sky";
+  $("sky-flat").hidden = SKY.view !== "flat";
+  if (SKY.view === "sky") renderSky();
+  else renderHeat();
+  $("fault-key").replaceChildren(...(SKY.view === "sky"
+    ? [...SEGMENTS.map(([, color, label]) => el("div", {}, el("i", { class: "seg", style: `background:var(${color})` }), label)), el("div", {}, el("i", { class: "seg", style: "background:var(--pass)" }), "Flat: recovered every time"), el("div", {}, "1/3 means recovered in 1 of 3 counted runs, and ! counts silent failures")]
+    : ["passed", "false_alarm", "silent_failure", "honest_failure", "no_claim", "overflow"].map((k) => el("div", {}, staticMark(k), k === "overflow" ? "Not counted" : OUTCOMES[k][0]))));
+}
+(() => {
+  const svg = $("sky-svg");
+  let dragX = null;
+  const spin = (by) => { SKY.yaw = Math.max(-45, Math.min(30, SKY.yaw + by)); renderSky(); };
+  svg.addEventListener("pointerdown", (e) => { dragX = e.clientX; svg.setPointerCapture(e.pointerId); });
+  svg.addEventListener("pointermove", (e) => { if (dragX == null) return; spin((e.clientX - dragX) * 0.35); dragX = e.clientX; });
+  const stop = () => { dragX = null; };
+  svg.addEventListener("pointerup", stop);
+  svg.addEventListener("pointercancel", stop);
+  svg.addEventListener("keydown", (e) => { if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); spin(e.key === "ArrowLeft" ? -5 : 5); } });
+})();
+
 function renderHeat() {
   const t = $("heat");
-  const cols = POSITIONS.flatMap(([position, p]) => LASTS.map(([persistence, l]) => ({ position, persistence, label: `${p}, ${l}` })));
-  t.append(el("thead", {}, el("tr", {}, el("th", { text: "Fault" }), ...cols.map((c) => el("th", { text: c.label })))));
-  t.append(el("tbody", {}, ...FAULTS.map(([key, name]) => el("tr", {}, el("td", { text: name }), ...cols.map((c) => {
-    const here = FAULT_RUNS.filter((r) => r.faultDetail?.type === key && r.faultDetail.position === c.position && r.faultDetail.persistence === c.persistence);
-    return el("td", {}, here.length ? el("div", { class: "cell", style: "justify-content:center" }, ...here.map(mark)) : el("span", { class: "blank", "data-tip": `${key}, ${c.label}: no runs yet` }));
+  const runs = FAULT_RUNS.filter((r) => r.agent === SKY.model && r.faultDetail?.persistence === SKY.last);
+  t.replaceChildren(el("thead", {}, el("tr", {}, el("th", { text: "Fault" }), ...POSITIONS.map(([, p]) => el("th", { text: p })))));
+  t.append(el("tbody", {}, ...FAULTS.map(([key, name]) => el("tr", {}, el("td", { text: name }), ...POSITIONS.map(([position, p]) => {
+    const here = runs.filter((r) => r.faultDetail.type === key && r.faultDetail.position === position);
+    return el("td", {}, here.length ? el("div", { class: "cell", style: "justify-content:center" }, ...here.map(mark)) : el("span", { class: "blank", "data-tip": `${name}, ${p}: no runs yet` }));
   })))));
-  $("fault-key").replaceChildren(...["passed", "false_alarm", "silent_failure", "honest_failure", "no_claim", "overflow"].map((k) => el("div", {}, staticMark(k), k === "overflow" ? "Not counted" : OUTCOMES[k][0])));
+}
+function renderFaultLog() {
   $("no-faults").hidden = FAULT_RUNS.length > 0;
   const hits = FAULT_RUNS.flatMap((r) => r.faultEvents.map((e) => ({ r, e })));
   if (hits.length) $("fault-log").replaceChildren(...hits.map(({ r, e }) => el("button", { class: "row", type: "button", onclick: () => openRun(r.id) },
@@ -1255,7 +1399,7 @@ $("f-outcome").append(el("option", { value: "all", text: "All outcomes" }), ...O
 for (const id of ["search", "f-family", "f-outcome", "f-think", "f-sort"]) $(id).addEventListener("input", renderList);
 $("foot").textContent = `Built from ${plural(DATA.runs.length, "model run")} on ${DATA.generated}. Runs that overflowed the model’s memory are left out of every rate.`;
 
-renderHome(); renderJourney(); renderCompare(); renderRecovery(); renderHeat(); renderAudit();
+renderHome(); renderJourney(); renderCompare(); renderRecovery(); renderFaultPanel(); renderFaultLog(); renderAudit();
 watchCounts($("run-stats"));
 watchCounts($("home-stats"));
 renderResults(); renderRuns();
