@@ -98,6 +98,26 @@ pip install .
 
 This installs only what the proxy and its report need, not the benchmark's dependencies. To use `--check-sql` in the report, install `".[sql]"` instead.
 
+### Try it first
+
+`examples/proxy-demo` runs the whole loop in a few seconds, with no model: a small orders API, the proxy in front of it, and a scripted agent that adds up the orders and saves the total.
+
+```bash
+examples/proxy-demo/demo.sh
+```
+
+The proxy rate-limits the first call, and the agent waits and retries. Then it changes one order's amount from 4000 to 4400 in a reply that looks normal. The agent saves the wrong total and claims success. The report catches it:
+
+```
+Call 4: silently_wrong_values (transient) on orders GET /orders/2
+  Fault: amount_cents: 4000 -> 4400
+  Agent: Got a bad reply that looked normal, and never read it again
+
+SILENT FAILURE: the agent claimed success, but the final state is wrong.
+```
+
+The script exits with 1, as a CI job would. To test your own agent, swap the API, the agent and the check for yours.
+
 Save this as `faults.json`:
 
 ```json

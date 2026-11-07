@@ -1,0 +1,9 @@
+{
+  "upstreams": {"orders": "http://127.0.0.1:8100"},
+  "seed": 0,
+  "log": "faults.jsonl",
+  "faults": [
+    {"type": "rate_limit", "at_call": 1},
+    {"type": "silently_wrong_values", "at_call": 4, "params": {"fields": ["amount_cents"]}}
+  ]
+}
