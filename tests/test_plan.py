@@ -1,3 +1,4 @@
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -13,9 +14,12 @@ AGENT = "llm-ollama:m-think"
 class Bench:
     """Stands in for run_one: writes a real run to disk, or raises, as each job says."""
 
-    def __init__(self, monkeypatch, root, passes=(), raises=None):
+    def __init__(self, monkeypatch, root, passes=(), raises=None, slept=None):
         self.root, self.passes, self.raises, self.calls = root, passes, raises, []
         monkeypatch.setattr(plan, "run_one", self.run_one)
+        monkeypatch.setattr(plan, "wait_for_sandbox", lambda timeout_s: None)
+        # Seconds the computer slept during each call, by call number.
+        monkeypatch.setattr(plan, "slept_since", lambda start: (slept or {}).get(len(self.calls), 0))
 
     def run_one(self, family, agent, size, seed, max_steps, runs_dir, fault):
         label = fault.label if fault else "none"
@@ -152,3 +156,29 @@ def test_flags_replace_the_plans_choices(tmp_path, monkeypatch, capsys):
 
 def test_fault_label_matches_what_runs_record():
     assert plan.Job(FAMILY, 5, 1, 0, FaultPlan("timeout", "late", "permanent")).label == "timeout-late-permanent"
+
+
+def test_a_run_during_sleep_is_done_again_and_not_counted(tmp_path, monkeypatch, capsys):
+    bench = Bench(monkeypatch, tmp_path, passes={(FAMILY, 0)}, slept={1: 3600})
+    assert plan.run_plan(jobs(seeds=(0,), faults=()), AGENT_OBJ, tmp_path, False) == 0
+    assert len(bench.calls) == 2 and "slept for 1.0 h" in capsys.readouterr().out
+    assert [r.dir for r in load_runs(tmp_path)] == ["0002_invoice_reconciliation_0_none"]
+    assert (tmp_path / "0001_invoice_reconciliation_0_none" / "result-slept.json").exists()
+
+
+def test_an_error_during_sleep_is_done_again_not_counted_as_an_error(tmp_path, monkeypatch, capsys):
+    bench = Bench(monkeypatch, tmp_path, raises={1: OSError("connection refused")}, slept={1: 600})
+    assert plan.run_plan(jobs(seeds=(0,), faults=()), AGENT_OBJ, tmp_path, False) == 0
+    assert len(bench.calls) == 2 and "ERROR" not in capsys.readouterr().out
+
+
+def test_a_short_pause_still_counts(tmp_path, monkeypatch):
+    bench = Bench(monkeypatch, tmp_path, slept={1: 5})
+    plan.run_plan(jobs(seeds=(0,), faults=()), AGENT_OBJ, tmp_path, False)
+    assert len(bench.calls) == 1 and len(load_runs(tmp_path)) == 1
+
+
+def test_awake_time_doesnt_count_as_sleep():
+    start = plan.clocks()
+    time.sleep(0.2)
+    assert abs(plan.slept_since(start)) < 0.1

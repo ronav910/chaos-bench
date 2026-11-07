@@ -4,7 +4,8 @@
     caffeinate -i python -m chaosbench.plan quick --model ollama:qwen3:8b-32k --thinking
 
 Baselines run first. A fault run only counts on a task the agent passes with no fault, so fault runs
-on any other task are skipped unless you pass --all-faults.
+on any other task are skipped unless you pass --all-faults. A run during which the computer slept is
+done again, since sleep pauses the sandbox and its errors aren't the agent's.
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ import itertools
 import re
 import statistics
 import sys
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
@@ -28,6 +30,8 @@ from .tasks import FAMILIES
 ALL_FAULTS = tuple(sorted(FAULT_OPS))
 ALL_POSITIONS = ("early", "middle", "late")
 MAX_ERRORS_IN_A_ROW = 3
+SANDBOX_WAIT_S = 600  # after the computer wakes, the sandbox can take a while to answer again
+SLEEP_GRACE_S = 60
 PLANS = {
     "baseline": {"lengths": [5, 15], "faults": (), "seeds": [0, 1], "help": "no faults, about 5 and 15 steps"},
     "quick": {"lengths": [5], "faults": ("rate_limit", "schema_drift", "partial_write"), "positions": ALL_POSITIONS,
@@ -103,6 +107,38 @@ def describe(jobs: list[Job], done: dict[tuple, Run], runs: list[Run], agent: st
     return "\n".join(lines)
 
 
+def clocks() -> tuple[float, float]:
+    """Wall time and awake time. The wall clock keeps going while the computer sleeps; the awake one stops."""
+    awake = time.clock_gettime(time.CLOCK_UPTIME_RAW) if hasattr(time, "CLOCK_UPTIME_RAW") else time.monotonic()
+    return time.time(), awake
+
+
+def slept_since(start: tuple[float, float]) -> float:
+    wall, awake = clocks()
+    return (wall - start[0]) - (awake - start[1])
+
+
+def run_awake(job: Job, agent, max_steps: Optional[int], runs_dir: Path, where: str) -> dict:
+    """run_one, done again if the computer slept during it. Sleep pauses the sandbox, so calls fail in ways
+    that have nothing to do with the agent. A redone run keeps its folder, with result.json renamed so nothing counts it."""
+    while True:
+        wait_for_sandbox(SANDBOX_WAIT_S)
+        start = clocks()
+        try:
+            record = run_one(FAMILIES[job.family](), agent, job.size, job.seed, max_steps, runs_dir, job.fault)
+        except Exception:
+            if slept_since(start) < SLEEP_GRACE_S:
+                raise
+            record = None
+        slept = slept_since(start)
+        if slept < SLEEP_GRACE_S:
+            return record
+        if record:
+            result = Path(record["dir"]) / "result.json"
+            result.rename(result.with_name("result-slept.json"))
+        print(f"{where}: the computer slept for {clock(slept)} during this run, so it doesn't count. Running it again.", flush=True)
+
+
 def run_plan(jobs: list[Job], agent, runs_dir: Path, all_faults: bool, max_steps: Optional[int] = None) -> int:
     """Returns how many runs failed with an error. Each finished run is on disk, so stopping loses only the current one."""
     runs = load_runs(runs_dir)
@@ -116,7 +152,7 @@ def run_plan(jobs: list[Job], agent, runs_dir: Path, all_faults: bool, max_steps
             print(f"{where}: skipped, baseline didn't pass", flush=True)
             continue
         try:
-            record = run_one(FAMILIES[job.family](), agent, job.size, job.seed, max_steps, runs_dir, job.fault)
+            record = run_awake(job, agent, max_steps, runs_dir, where)
         except KeyboardInterrupt:
             print(f"\nStopped during: {where}. Run the same command again to carry on.")
             raise SystemExit(130)
