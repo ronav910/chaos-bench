@@ -212,7 +212,7 @@ Errors reach the agent as tool errors with `isError` set. The wrong-value faults
 | Field | What it does |
 |---|---|
 | `type` | `timeout`, `rate_limit`, `schema_drift`, `stale_data`, `silently_wrong_values` or `partial_write` |
-| `rate` / `at_call` / `position` | When it fires: a seeded chance per call, an exact call number, or `early`, `middle` or `late` (needs a top-level `expected_calls`). Choose one. |
+| `rate` / `at_call` / `position` | When it fires: a seeded chance per call, an exact call number, or `early`, `middle` or `late` (needs a top-level `expected_calls`). Choose one. Positions count only the calls that fault can hit, so `expected_calls` can be one number or `{"reads": n, "writes": m}`. |
 | `persistence` | `transient` clears after `duration` attempts; `permanent` never clears |
 | `scope` | `resource` sticks to the one resource it hit; `route` hits every matching call afterwards |
 | `path` / `methods` / `service` | Which calls it can hit. Paths are globs that include the query string. |

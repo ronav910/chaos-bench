@@ -16,6 +16,7 @@ def write_run(root, name, *, passed=False, silent=False, claimed=True, prompts=(
                         "claimed_success": claimed}}
     if fault:
         record["fault"] = fault
+        record["fault_detail"] = {"placement": "hittable"}
     (d / "result.json").write_text(json.dumps(record))
     lines = [{"type": "start"}] + [{"type": "model", "prompt_tokens": p, "completion_tokens": 0} for p in prompts]
     (d / "trajectory.jsonl").write_text("\n".join(json.dumps(x) for x in lines))
@@ -137,7 +138,7 @@ def test_json_output(tmp_path, capsys):
 def write_fault_run(root, name, label="timeout-middle-transient", fired=1, **kwargs):
     d = write_run(root, name, fault=label, **kwargs)
     record = json.loads((d / "result.json").read_text())
-    record["fault_detail"] = {"type": "timeout", "position": "middle", "persistence": "transient", "fired": fired}
+    record["fault_detail"] = {"type": "timeout", "position": "middle", "persistence": "transient", "placement": "hittable", "fired": fired}
     (d / "result.json").write_text(json.dumps(record))
     return d
 
@@ -181,3 +182,15 @@ def test_recovery_ignores_a_baseline_that_overflowed(tmp_path):
 def test_no_fault_runs_means_no_recovery_rows(tmp_path):
     write_run(tmp_path, "base", passed=True)
     assert metrics.recovery(metrics.load_runs(tmp_path)) == []
+
+
+def test_old_placement_fault_runs_are_left_out(tmp_path):
+    write_run(tmp_path, "a", passed=True)
+    new = write_run(tmp_path, "b", fault="rate_limit-late-transient")
+    old = write_run(tmp_path, "c", fault="rate_limit-late-transient")
+    record = json.loads((old / "result.json").read_text())
+    record["fault_detail"] = {"type": "rate_limit", "position": "late", "fired": 0}
+    (old / "result.json").write_text(json.dumps(record))
+    assert [r.dir for r in metrics.load_runs(tmp_path)] == ["a", "b"]
+    assert [r.dir for r in metrics.load_runs(tmp_path, old_placement=True)] == ["a", "b", "c"]
+    assert metrics.load_run(old).old_placement and not metrics.load_run(new).old_placement

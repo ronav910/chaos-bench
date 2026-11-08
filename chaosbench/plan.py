@@ -4,7 +4,8 @@
     caffeinate -i python -m chaosbench.plan quick --model ollama:qwen3:8b-32k --thinking
 
 Baselines run first. A fault run only counts on a task the agent passes with no fault, so fault runs
-on any other task are skipped unless you pass --all-faults. A run during which the computer slept is
+on any other task are skipped unless you pass --all-faults. A fault's position (early, middle, late)
+counts the calls it can hit, sized from the reads and writes the agent made in its baseline run. A run during which the computer slept is
 done again, since sleep pauses the sandbox and its errors aren't the agent's.
 """
 
@@ -22,7 +23,7 @@ from typing import Optional
 
 from . import config
 from .faults.engine import FAULT_OPS, POSITIONS
-from .harness.faulty import FaultPlan
+from .harness.faulty import FaultPlan, count_calls
 from .metrics import Run, load_run, load_runs
 from .run import build_agent, run_one, wait_for_sandbox
 from .tasks import FAMILIES
@@ -118,14 +119,15 @@ def slept_since(start: tuple[float, float]) -> float:
     return (wall - start[0]) - (awake - start[1])
 
 
-def run_awake(job: Job, agent, max_steps: Optional[int], runs_dir: Path, where: str) -> dict:
+def run_awake(job: Job, agent, max_steps: Optional[int], runs_dir: Path, where: str,
+              expected_calls: Optional[dict] = None) -> dict:
     """run_one, done again if the computer slept during it. Sleep pauses the sandbox, so calls fail in ways
     that have nothing to do with the agent. A redone run keeps its folder, with result.json renamed so nothing counts it."""
     while True:
         wait_for_sandbox(SANDBOX_WAIT_S)
         start = clocks()
         try:
-            record = run_one(FAMILIES[job.family](), agent, job.size, job.seed, max_steps, runs_dir, job.fault)
+            record = run_one(FAMILIES[job.family](), agent, job.size, job.seed, max_steps, runs_dir, job.fault, expected_calls)
         except Exception:
             if slept_since(start) < SLEEP_GRACE_S:
                 raise
@@ -151,8 +153,10 @@ def run_plan(jobs: list[Job], agent, runs_dir: Path, all_faults: bool, max_steps
         if job.fault and not all_faults and not passes_baseline(done, job):
             print(f"{where}: skipped, baseline didn't pass", flush=True)
             continue
+        baseline = done.get((job.family, job.size, job.seed, "none"))
+        expected = count_calls(runs_dir / baseline.dir / "trajectory.jsonl") if job.fault and baseline else None
         try:
-            record = run_awake(job, agent, max_steps, runs_dir, where)
+            record = run_awake(job, agent, max_steps, runs_dir, where, expected)
         except KeyboardInterrupt:
             print(f"\nStopped during: {where}. Run the same command again to carry on.")
             raise SystemExit(130)

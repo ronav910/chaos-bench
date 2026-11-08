@@ -12,6 +12,10 @@ include the task itself, so such a run says little about the model.
 
 Fault runs where the fault never fired (the agent stopped before reaching it, say) are left out
 in the same way. Surviving a fault that never happened proves nothing.
+
+Fault runs from before 2026-11-08 placed early / middle / late as a share of all calls, so a late
+read fault on a short task usually landed on a write and never fired. Positions now count only
+calls the fault can hit. The old runs stay on disk but are left out (`--old-placement` shows them).
 """
 
 from __future__ import annotations
@@ -53,6 +57,7 @@ class Run:
     context_overflow: bool
     fault_fired: Optional[int] = None
     claimed_success: Optional[bool] = None
+    old_placement: bool = False  # a fault run whose position counted every call
 
     @property
     def not_exercised(self) -> bool:
@@ -111,14 +116,16 @@ def load_run(run_dir: Path) -> Optional[Run]:
         prompt_tokens=usage["prompt_tokens"], completion_tokens=usage["completion_tokens"],
         wall_s=r["wall_s"], context_overflow=context_overflowed(prompts, completions, context_limit(agent)),
         fault_fired=(r.get("fault_detail") or {}).get("fired"), claimed_success=r["grade"]["claimed_success"],
+        old_placement=bool(r.get("fault")) and "placement" not in (r.get("fault_detail") or {}),
     )
 
 
-def load_runs(runs_dir: Path) -> list[Run]:
+def load_runs(runs_dir: Path, old_placement: bool = False) -> list[Run]:
+    """Finished runs. Fault runs with the old placement are left out unless old_placement is set."""
     if not runs_dir.is_dir():
         return []
     loaded = (load_run(d) for d in sorted(runs_dir.iterdir()) if d.is_dir())
-    return [r for r in loaded if r is not None]
+    return [r for r in loaded if r is not None and (old_placement or not r.old_placement)]
 
 
 def pass_at_k(passes_by_seed: dict[int, list[bool]], k: int) -> Optional[float]:
@@ -232,9 +239,10 @@ def main(argv: Optional[list[str]] = None) -> None:
     ap.add_argument("--llm-only", action="store_true", help="leave out the scripted baselines")
     ap.add_argument("--include-overflow", action="store_true", help="count runs whose model context overflowed")
     ap.add_argument("--json", help="also write rows and per-run records to this file")
+    ap.add_argument("--old-placement", action="store_true", help="include fault runs from before positions counted only hittable calls")
     args = ap.parse_args(argv)
 
-    runs = load_runs(Path(args.runs_dir))
+    runs = load_runs(Path(args.runs_dir), args.old_placement)
     if args.llm_only:
         runs = [r for r in runs if r.agent.startswith("llm-")]
     rows = summarize(runs, args.include_overflow)

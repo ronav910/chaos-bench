@@ -8,7 +8,7 @@ from test_fault_adapters import Upstream
 
 from chaosbench import config
 from chaosbench.faults import FaultEngine, load_specs
-from chaosbench.harness.faulty import FaultPlan, FaultyToolbox
+from chaosbench.harness.faulty import FaultPlan, FaultyToolbox, count_calls
 
 
 class StubCursor:
@@ -129,8 +129,8 @@ def test_plan_triggers_at_its_position_and_logs_to_file(upstream, tmp_path):
         assert t.call("http_request", {"method": "GET", "path": "/items/1"}).startswith("HTTP 429")
     engine.close()
     assert plan.label == "rate_limit-middle-transient"
-    assert plan.report(engine) == {"type": "rate_limit", "position": "middle", "persistence": "transient", "fired": 1,
-                                   "ineffective": 0, "first_hit_call": 2, "total_calls": 2}
+    assert plan.report(engine) == {"type": "rate_limit", "position": "middle", "persistence": "transient",
+                                   "placement": "hittable", "expected_calls": 4, "fired": 1, "ineffective": 0, "first_hit_call": 2, "total_calls": 2}
     lines = [json.loads(line) for line in log.read_text().splitlines()]
     assert [e["fault"] for e in lines if "fault" in e] == ["rate_limit"]
     assert [e["status"] for e in lines if e.get("type") == "call"] == [200, 429]
@@ -148,3 +148,19 @@ def test_plan_reports_a_fault_the_run_never_reached(upstream):
 def test_plan_rejects_unknown_fault():
     with pytest.raises(ValueError, match="unknown type"):
         FaultPlan("nonsense").engine(10, 0)
+
+
+def test_count_calls_splits_reads_and_writes(tmp_path):
+    def tool(name, args):
+        return {"type": "tool", "name": name, "args": json.dumps(args), "result": "ok"}
+    events = [{"type": "start"}, {"type": "model", "tool_calls": []},
+              tool("run_sql", {"query": "SELECT * FROM invoices"}),
+              tool("run_sql", {"query": "SELECT 'update me' AS note -- delete"}),
+              tool("http_request", {"method": "get", "path": "/payments"}),
+              tool("http_request", {"method": "PUT", "path": "/config/a"}),
+              tool("run_sql", {"query": "UPDATE invoices SET status = 'paid'"}),
+              tool("finish", {"success": True, "summary": "done"}),
+              {"type": "tool", "name": "run_sql", "args": "{not json", "result": "error"}]
+    path = tmp_path / "trajectory.jsonl"
+    path.write_text("\n".join(json.dumps(e) for e in events))
+    assert count_calls(path) == {"reads": 3, "writes": 2}

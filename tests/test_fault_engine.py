@@ -33,6 +33,39 @@ def test_position_fires_on_first_matching_call_after_trigger():
     assert fired(engine, call("/other"), call("/other"), call("/other"), call("/target")) == [False, False, False, True]
 
 
+def test_position_counts_only_calls_the_fault_can_hit():
+    # Reads first, writes last, as in a short task: a late read fault lands on the last read.
+    engine = FaultEngine([spec(at_call=None, position="late", type="schema_drift")], expected_calls={"reads": 3, "writes": 2})
+    calls = [call(method="GET"), call(method="GET"), call(method="GET"), call(method="PUT"), call(method="PUT")]
+    assert fired(engine, *calls) == [False, False, True, False, False]
+
+
+def test_write_fault_position_counts_writes():
+    engine = FaultEngine([spec(at_call=None, position="early", type="partial_write")], expected_calls={"reads": 9, "writes": 2})
+    assert fired(engine, call(method="GET"), call(method="GET"), call(method="PUT"), call(method="PUT")) == [False, False, True, False]
+
+
+def test_any_call_fault_counts_reads_and_writes():
+    engine = FaultEngine([spec(at_call=None, position="late")], expected_calls={"reads": 2, "writes": 2})
+    assert fired(engine, call(method="GET"), call(method="GET"), call(method="PUT"), call(method="PUT")) == [False, False, True, False]
+
+
+def test_no_expected_calls_of_that_kind_fires_on_the_first():
+    engine = FaultEngine([spec(at_call=None, position="late", type="partial_write")], expected_calls={"reads": 4, "writes": 0})
+    assert fired(engine, call(method="GET"), call(method="PUT")) == [False, True]
+
+
+def test_at_call_still_counts_every_call():
+    engine = FaultEngine([spec(at_call=3, type="schema_drift")])
+    assert fired(engine, call(method="PUT"), call(method="PUT"), call(method="GET")) == [False, False, True]
+
+
+@pytest.mark.parametrize("bad", [0, -1, True, "5", {"reads": -1}, {"reads": 1, "other": 2}, {"writes": 1.5}])
+def test_expected_calls_must_be_a_count_or_reads_and_writes(bad):
+    with pytest.raises(ValueError, match="expected_calls"):
+        FaultEngine([spec(at_call=None, position="early")], expected_calls=bad)
+
+
 def test_position_requires_expected_calls():
     with pytest.raises(ValueError, match="expected_calls"):
         FaultEngine([spec(at_call=None, position="early")])

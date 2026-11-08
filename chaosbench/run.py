@@ -59,7 +59,10 @@ def build_agent(name: str, model: str | None, thinking: bool = False) -> Agent:
 
 
 def run_one(family: TaskFamily, agent: Agent, size: int, seed: int, max_steps: int | None,
-            runs_dir: Path, fault: Optional[FaultPlan] = None) -> dict[str, Any]:
+            runs_dir: Path, fault: Optional[FaultPlan] = None,
+            expected_calls: Optional[dict[str, int]] = None) -> dict[str, Any]:
+    """expected_calls: reads and writes from a no-fault run of the same task, so a fault's position
+    counts only calls it can hit. Without it, every expected step counts for every fault."""
     instance = family.generate(seed=seed, size=size)
     max_steps = max_steps or 2 * instance.expected_steps + 20
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -71,7 +74,7 @@ def run_one(family: TaskFamily, agent: Agent, size: int, seed: int, max_steps: i
     traj = Trajectory(run_dir / "trajectory.jsonl")
     traj.log("start", family=family.name, agent=agent.name, size=size, seed=seed,
              expected_steps=instance.expected_steps, max_steps=max_steps, fault=fault.label if fault else None)
-    engine = fault.engine(instance.expected_steps, seed, run_dir / "faults.jsonl") if fault else None
+    engine = fault.engine(expected_calls or instance.expected_steps, seed, run_dir / "faults.jsonl") if fault else None
     t0 = time.monotonic()
     try:
         with FaultyToolbox(engine, family.services) if engine else Toolbox(family.services) as toolbox:

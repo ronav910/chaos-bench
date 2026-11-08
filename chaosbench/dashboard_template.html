@@ -666,7 +666,7 @@ footer { color: var(--faint); font-size: 13px; max-width: 70ch; margin-top: 26px
     </div>
     <div class="glass panel"><h2>Config options</h2><div class="scroll"><table style="min-width:560px"><thead><tr><th>Field</th><th>What it does</th></tr></thead><tbody>
       <tr><td><code>type</code></td><td>timeout, rate_limit, schema_drift, stale_data, silently_wrong_values or partial_write</td></tr>
-      <tr><td><code>rate</code> / <code>at_call</code> / <code>position</code></td><td>When it fires: a seeded chance per call, an exact call number, or early, middle or late (needs <code>expected_calls</code>). Choose one.</td></tr>
+      <tr><td><code>rate</code> / <code>at_call</code> / <code>position</code></td><td>When it fires: a seeded chance per call, an exact call number, or early, middle or late (needs <code>expected_calls</code>). Choose one. Positions count only the calls that fault can hit, so <code>expected_calls</code> can be one number or <code>{"reads": n, "writes": m}</code>.</td></tr>
       <tr><td><code>persistence</code></td><td>transient clears after <code>duration</code> attempts; permanent never clears</td></tr>
       <tr><td><code>scope</code></td><td>resource sticks to the one resource it hit; route hits every matching call afterwards</td></tr>
       <tr><td><code>path</code> / <code>methods</code> / <code>service</code></td><td>Which calls it can hit. Paths are globs that include the query string.</td></tr>

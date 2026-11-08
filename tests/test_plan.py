@@ -1,3 +1,4 @@
+import json
 import time
 from types import SimpleNamespace
 
@@ -15,15 +16,16 @@ class Bench:
     """Stands in for run_one: writes a real run to disk, or raises, as each job says."""
 
     def __init__(self, monkeypatch, root, passes=(), raises=None, slept=None):
-        self.root, self.passes, self.raises, self.calls = root, passes, raises, []
+        self.root, self.passes, self.raises, self.calls, self.expected = root, passes, raises, [], []
         monkeypatch.setattr(plan, "run_one", self.run_one)
         monkeypatch.setattr(plan, "wait_for_sandbox", lambda timeout_s: None)
         # Seconds the computer slept during each call, by call number.
         monkeypatch.setattr(plan, "slept_since", lambda start: (slept or {}).get(len(self.calls), 0))
 
-    def run_one(self, family, agent, size, seed, max_steps, runs_dir, fault):
+    def run_one(self, family, agent, size, seed, max_steps, runs_dir, fault, expected_calls=None):
         label = fault.label if fault else "none"
         self.calls.append((family.name, seed, label))
+        self.expected.append(expected_calls)
         if self.raises and len(self.calls) in self.raises:
             raise self.raises[len(self.calls)]
         name = f"{len(self.calls):04}_{family.name}_{seed}_{label}"
@@ -61,6 +63,24 @@ def test_faults_only_run_where_the_baseline_passed(tmp_path, monkeypatch, capsys
     assert plan.run_plan(jobs(), AGENT_OBJ, tmp_path, False) == 0
     assert bench.calls == [(FAMILY, 0, "none"), (FAMILY, 1, "none"), (FAMILY, 0, "rate_limit-middle-transient")]
     assert "seed 1 rate_limit-middle-transient: skipped" in capsys.readouterr().out
+
+
+def test_fault_runs_get_the_baselines_reads_and_writes(tmp_path, monkeypatch):
+    bench = Bench(monkeypatch, tmp_path, passes={(FAMILY, 0)})
+    monkeypatch.setattr(plan, "count_calls", lambda path: {"reads": 3, "writes": 1, "from": path.parent.name})
+    plan.run_plan(jobs(seeds=(0,)), AGENT_OBJ, tmp_path, False)
+    assert bench.expected == [None, {"reads": 3, "writes": 1, "from": f"0001_{FAMILY}_0_none"}]
+
+
+def test_old_placement_fault_runs_are_run_again(tmp_path, monkeypatch):
+    bench = Bench(monkeypatch, tmp_path, passes={(FAMILY, 0)})
+    plan.run_plan(jobs(seeds=(0,)), AGENT_OBJ, tmp_path, False)
+    [fault_dir] = [d for d in tmp_path.iterdir() if d.name.endswith("transient")]
+    record = json.loads((fault_dir / "result.json").read_text())
+    del record["fault_detail"]["placement"]
+    (fault_dir / "result.json").write_text(json.dumps(record))
+    plan.run_plan(jobs(seeds=(0,)), AGENT_OBJ, tmp_path, False)
+    assert [c[2] for c in bench.calls] == ["none", "rate_limit-middle-transient", "rate_limit-middle-transient"]
 
 
 def test_all_faults_runs_them_anyway(tmp_path, monkeypatch):

@@ -53,7 +53,8 @@ FAULT_OPS = {
     "silently_wrong_values": READ_OPS,
     "partial_write": WRITE_OPS,
 }
-# Fractions of the expected call count where each position triggers.
+# Fractions of the way through the calls a fault can hit (reads for read faults, writes for write
+# faults, both for the rest) where each position triggers.
 POSITIONS = {"early": 0.15, "middle": 0.5, "late": 0.85}
 # Identifiers and paging fields: corrupting these causes an obvious error, not a silent one.
 DEFAULT_EXCLUDE = ("id", "*_id", "version", "page", "page_size", "total_pages")
@@ -168,13 +169,31 @@ class _State:
     # resource -> attempts left; None means permanent, 0 means it has cleared
     resources: dict[str, Optional[int]] = field(default_factory=dict)
     fired: int = 0
+    by_position: bool = False
+    matched: int = 0  # calls so far that this fault could hit
     rng: random.Random = field(default_factory=random.Random)
 
 
+def hittable_calls(fault_type: str, expected_calls: Union[int, dict]) -> int:
+    """How many calls a fault of this type can hit in a run. expected_calls is either one number
+    (calls that fault could hit) or {"reads": n, "writes": m}, which counts the right kind."""
+    if not isinstance(expected_calls, dict):
+        if isinstance(expected_calls, bool) or not isinstance(expected_calls, int) or expected_calls < 1:
+            raise ValueError(f"expected_calls must be a positive whole number or {{\"reads\": n, \"writes\": m}}, not {expected_calls!r}")
+        return expected_calls
+    if set(expected_calls) - {"reads", "writes"} or not all(
+            isinstance(v, int) and not isinstance(v, bool) and v >= 0 for v in expected_calls.values()):
+        raise ValueError(f"expected_calls must look like {{\"reads\": n, \"writes\": m}}, not {expected_calls!r}")
+    ops = FAULT_OPS[fault_type]
+    return ((expected_calls.get("reads", 0) if ops & READ_OPS else 0)
+            + (expected_calls.get("writes", 0) if ops & WRITE_OPS else 0))
+
+
 class FaultEngine:
-    def __init__(self, specs: list[FaultSpec], expected_calls: Optional[int] = None, seed: int = 0,
+    def __init__(self, specs: list[FaultSpec], expected_calls: Union[int, dict, None] = None, seed: int = 0,
                  log_path: Union[str, Path, None] = None):
         self.specs = specs
+        self.expected_calls = expected_calls
         self.events: list[FaultEvent] = []
         self.calls = 0
         self._lock = threading.Lock()
@@ -190,7 +209,8 @@ class FaultEngine:
             if spec.position is not None:
                 if not expected_calls:
                     raise ValueError(f"fault {spec.id!r}: position needs expected_calls; use at_call or rate instead")
-                st.at_call = max(1, round(expected_calls * POSITIONS[spec.position]))
+                st.at_call = max(1, round(hittable_calls(spec.type, expected_calls) * POSITIONS[spec.position]))
+                st.by_position = True
             else:
                 st.at_call = spec.at_call
             self._states[spec.id] = st
@@ -209,6 +229,7 @@ class FaultEngine:
             for spec in self.specs:
                 if not self._matches(spec, call):
                     continue
+                self._states[spec.id].matched += 1
                 triggered_now = self._take_attempt(spec, self._states[spec.id], call)
                 if triggered_now is None:
                     continue
@@ -254,7 +275,7 @@ class FaultEngine:
         if spec.rate is not None:
             if st.rng.random() >= spec.rate:
                 return None
-        elif st.triggered or call.index < st.at_call:
+        elif st.triggered or (st.matched if st.by_position else call.index) < st.at_call:
             return None
 
         st.triggered = True

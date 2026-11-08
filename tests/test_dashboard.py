@@ -59,7 +59,7 @@ def add_fault(root, name, fired=1):
     d = root / name
     record = json.loads((d / "result.json").read_text())
     record["fault"] = "rate_limit-middle-transient"
-    record["fault_detail"] = {"type": "rate_limit", "position": "middle", "persistence": "transient", "fired": fired, "first_hit_call": 2}
+    record["fault_detail"] = {"type": "rate_limit", "position": "middle", "persistence": "transient", "placement": "hittable", "fired": fired, "first_hit_call": 2}
     (d / "result.json").write_text(json.dumps(record))
     log = [{"call_index": 2, "fault": "rate_limit", "service": "s", "method": "GET", "path": "/a", "effective": True, "detail": None},
            {"call_index": 3, "fault": "rate_limit", "service": "s", "method": "GET", "path": "/b", "effective": False, "detail": "x"}]
@@ -96,7 +96,7 @@ def test_recovery_rows_are_model_runs_only(tmp_path):
         result = tmp_path / name / "result.json"
         record = json.loads(result.read_text())
         record["fault"] = "rate_limit-middle-transient"
-        record["fault_detail"] = {"type": "rate_limit", "position": "middle", "persistence": "transient", "fired": 1}
+        record["fault_detail"] = {"type": "rate_limit", "position": "middle", "persistence": "transient", "placement": "hittable", "fired": 1}
         result.write_text(json.dumps(record))
     [row] = dashboard.collect(tmp_path)["recovery"]
     assert row["agent"] == "llm-ollama:qwen3:8b" and row["counted"] == 1 and row["recovered"] == 1

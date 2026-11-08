@@ -47,7 +47,8 @@ def nearest_length(expected_steps: int) -> int:
 
 def model_run(run_dir: Path) -> Optional[dict[str, Any]]:
     run = load_run(run_dir)
-    if run is None or not run.agent.startswith("llm-"):
+    # Old-placement fault runs measured a different position, so they stay off the site.
+    if run is None or not run.agent.startswith("llm-") or run.old_placement:
         return None
     result = json.loads((run_dir / "result.json").read_text())
     prompts, events = [], []
