@@ -194,3 +194,13 @@ def test_old_placement_fault_runs_are_left_out(tmp_path):
     assert [r.dir for r in metrics.load_runs(tmp_path)] == ["a", "b"]
     assert [r.dir for r in metrics.load_runs(tmp_path, old_placement=True)] == ["a", "b", "c"]
     assert metrics.load_run(old).old_placement and not metrics.load_run(new).old_placement
+
+
+def test_cost_per_success_counts_failed_runs_tokens_too(tmp_path):
+    write_run(tmp_path, "a", passed=True, tokens=(1_000_000, 0))
+    write_run(tmp_path, "b", passed=False, tokens=(0, 1_000_000))
+    [row] = metrics.summarize(metrics.load_runs(tmp_path), price=(2.0, 8.0))
+    assert row["cost_per_success"] == pytest.approx(10.0)
+    assert "$/success" in metrics.format_table([row], cost=True) and "10.0000" in metrics.format_table([row], cost=True)
+    [plain] = metrics.summarize(metrics.load_runs(tmp_path))
+    assert plain["cost_per_success"] is None and "$/success" not in metrics.format_table([plain])

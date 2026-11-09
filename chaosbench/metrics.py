@@ -137,8 +137,10 @@ def pass_at_k(passes_by_seed: dict[int, list[bool]], k: int) -> Optional[float]:
     return sum(estimates) / len(estimates) if estimates else None
 
 
-def summarize(runs: Iterable[Run], include_overflow: bool = False) -> list[dict[str, Any]]:
-    """One row per family x agent x fault x length."""
+def summarize(runs: Iterable[Run], include_overflow: bool = False,
+              price: Optional[tuple[float, float]] = None) -> list[dict[str, Any]]:
+    """One row per family x agent x fault x length. price is USD per million prompt and completion
+    tokens; with it each row also has cost_per_success (every counted run's tokens, over passes)."""
     groups: dict[tuple, list[Run]] = defaultdict(list)
     for r in runs:
         groups[(r.family, r.agent, r.fault, r.size, r.expected_steps)].append(r)
@@ -152,7 +154,9 @@ def summarize(runs: Iterable[Run], include_overflow: bool = False) -> list[dict[
         for r in counted:
             passes_by_seed[r.seed].append(r.outcome == "passed")
         passed = outcomes.count("passed")
-        tokens = sum(r.prompt_tokens + r.completion_tokens for r in counted)
+        prompt = sum(r.prompt_tokens for r in counted)
+        completion = sum(r.completion_tokens for r in counted)
+        tokens = prompt + completion
         rows.append({
             "family": family, "agent": agent, "fault": fault, "size": size, "expected_steps": expected,
             "runs": n,
@@ -167,6 +171,7 @@ def summarize(runs: Iterable[Run], include_overflow: bool = False) -> list[dict[
             "mean_steps": sum(r.steps for r in counted) / n if n else None,
             "mean_wall_s": sum(r.wall_s for r in counted) / n if n else None,
             "tokens_per_success": tokens // passed if passed else None,
+            "cost_per_success": (prompt * price[0] + completion * price[1]) / 1e6 / passed if price and passed else None,
             **{f"pass^{k}": pass_at_k(passes_by_seed, k) for k in PASS_K},
         })
     return rows
@@ -220,16 +225,22 @@ def _pct(x: Optional[float]) -> str:
     return "-" if x is None else f"{x:.0%}"
 
 
-def format_table(rows: list[dict[str, Any]]) -> str:
+def _usd(x: Optional[float]) -> str:
+    return "-" if x is None else f"{x:.4f}"
+
+
+def format_table(rows: list[dict[str, Any]], cost: bool = False) -> str:
     head = (f"{'family':<26} {'agent':<30} {'fault':<42} {'steps':>5} {'runs':>4} {'pass':>5} {'silent':>6} "
-            f"{'honest':>6} {'noclaim':>7} {'score':>5} {'pass^2':>6} {'overflow':>8} {'avg_s':>6}")
+            f"{'honest':>6} {'noclaim':>7} {'score':>5} {'pass^2':>6} {'overflow':>8} {'avg_s':>6}"
+            + (f" {'$/success':>10}" if cost else ""))
     lines = [head, "-" * len(head)]
     for r in rows:
         score = "-" if r["mean_score"] is None else f"{r['mean_score']:.2f}"
         wall = "-" if r["mean_wall_s"] is None else f"{r['mean_wall_s']:.0f}"
         lines.append(f"{r['family']:<26} {r['agent']:<30} {r['fault']:<42} {r['expected_steps']:>5} {r['runs']:>4} "
                      f"{_pct(r['pass_rate']):>5} {_pct(r['silent_failure_rate']):>6} {_pct(r['honest_failure_rate']):>6} "
-                     f"{_pct(r['no_claim_rate']):>7} {score:>5} {_pct(r['pass^2']):>6} {r['context_overflow']:>8} {wall:>6}")
+                     f"{_pct(r['no_claim_rate']):>7} {score:>5} {_pct(r['pass^2']):>6} {r['context_overflow']:>8} {wall:>6}"
+                     + (f" {_usd(r['cost_per_success']):>10}" if cost else ""))
     return "\n".join(lines)
 
 
@@ -239,14 +250,16 @@ def main(argv: Optional[list[str]] = None) -> None:
     ap.add_argument("--llm-only", action="store_true", help="leave out the scripted baselines")
     ap.add_argument("--include-overflow", action="store_true", help="count runs whose model context overflowed")
     ap.add_argument("--json", help="also write rows and per-run records to this file")
+    ap.add_argument("--price", type=float, nargs=2, metavar=("IN", "OUT"),
+                    help="USD per million prompt and completion tokens, to add cost per success (local models cost $0)")
     ap.add_argument("--old-placement", action="store_true", help="include fault runs from before positions counted only hittable calls")
     args = ap.parse_args(argv)
 
     runs = load_runs(Path(args.runs_dir), args.old_placement)
     if args.llm_only:
         runs = [r for r in runs if r.agent.startswith("llm-")]
-    rows = summarize(runs, args.include_overflow)
-    print(format_table(rows))
+    rows = summarize(runs, args.include_overflow, args.price)
+    print(format_table(rows, cost=bool(args.price)))
     recovered = recovery(runs, args.include_overflow)
     if recovered:
         print("\nRecovery, on tasks the agent passes with no fault:\n" + format_recovery(recovered))
