@@ -119,12 +119,23 @@ def slept_since(start: tuple[float, float]) -> float:
     return (wall - start[0]) - (awake - start[1])
 
 
+def sandbox_ready(where: str) -> None:
+    """Wait for the sandbox, for as long as it takes. After a sleep the sandbox may stay paused through
+    many short dark wakes, so giving up would stop a whole night's plan; Ctrl+C still stops it."""
+    while True:
+        try:
+            wait_for_sandbox(SANDBOX_WAIT_S)
+            return
+        except SystemExit as e:
+            print(f"{where}: {e} Still waiting.", flush=True)
+
+
 def run_awake(job: Job, agent, max_steps: Optional[int], runs_dir: Path, where: str,
               expected_calls: Optional[dict] = None) -> dict:
     """run_one, done again if the computer slept during it. Sleep pauses the sandbox, so calls fail in ways
     that have nothing to do with the agent. A redone run keeps its folder, with result.json renamed so nothing counts it."""
     while True:
-        wait_for_sandbox(SANDBOX_WAIT_S)
+        sandbox_ready(where)
         start = clocks()
         try:
             record = run_one(FAMILIES[job.family](), agent, job.size, job.seed, max_steps, runs_dir, job.fault, expected_calls)

@@ -202,3 +202,16 @@ def test_awake_time_doesnt_count_as_sleep():
     start = plan.clocks()
     time.sleep(0.2)
     assert abs(plan.slept_since(start)) < 0.1
+
+
+def test_a_slow_sandbox_is_waited_for_not_given_up_on(monkeypatch, capsys):
+    tries = []
+
+    def wait(timeout_s):
+        tries.append(timeout_s)
+        if len(tries) < 3:
+            raise SystemExit("sandbox not reachable (paused).")
+    monkeypatch.setattr(plan, "wait_for_sandbox", wait)
+    plan.sandbox_ready("[1/2] x")
+    assert len(tries) == 3
+    assert capsys.readouterr().out.count("Still waiting.") == 2
