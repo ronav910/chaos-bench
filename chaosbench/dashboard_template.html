@@ -639,6 +639,7 @@ footer { color: var(--faint); font-size: 13px; max-width: 70ch; margin-top: 26px
     <div class="page-head"><div><h1>Faults</h1><p>The core test: inject one fault into a run, then see whether the agent recovers, fails openly or hides it.</p></div></div>
     <div class="notice glass" id="no-faults"><b>No fault runs yet.</b> The fault engine and proxy are built and tested on their own. These panels fill in from real runs once faults are connected to the benchmark.</div>
     <div class="glass panel" id="recovery-panel" hidden><h2>Recovery rates</h2><p>Counted runs are tasks the model passes with no fault, where the fault took effect. Runs left out had no passing baseline, overflowed the model’s memory, or the fault never fired.</p><div class="scroll"><table id="recovery" style="min-width:760px"></table></div></div>
+    <div class="glass panel" id="notice-panel" hidden><h2>Hidden faults: did it notice?</h2><p>Stale data and silently wrong values look like normal replies, so the question is whether the agent spotted anything, not whether it retried. On these short tasks a hidden fault can remove the only item to work on, which leaves even a perfect agent nothing to notice.</p><div class="scroll"><table id="notice" style="min-width:720px"></table></div></div>
     <div class="glass panel" id="sky-panel">
       <div class="sky-head"><div><h2>Where faults hurt</h2><p id="sky-intro"></p></div>
         <div class="sky-controls"><div class="glass chips" id="sky-model" role="group" aria-label="Model"></div><div class="glass chips" id="sky-last" role="group" aria-label="How long the fault lasts"></div><div class="glass chips" id="sky-view" role="group" aria-label="View"></div></div></div>
@@ -1208,15 +1209,25 @@ function renderJourney() {
   measure();
 }
 
-function renderRecovery() {
-  $("recovery-panel").hidden = !DATA.recovery.length;
-  $("recovery").append(el("thead", {}, el("tr", {}, ...["Fault", "Model", "Counted", "Recovered", "False alarm", "Reported", "Never finished", "Silent", "Left out"].map((h) => el("th", { text: h })))),
-    el("tbody", {}, ...DATA.recovery.map((row) => {
+const QUIET = new Set(FAULTS.filter((f) => f[3] === "Quiet").map((f) => f[0]));
+function recoveryTable(id, rows, heads, counts) {
+  $(id).append(el("thead", {}, el("tr", {}, ...["Fault", "Model", ...heads].map((h) => el("th", { text: h })))),
+    el("tbody", {}, ...rows.map((row) => {
       const [type, position, persistence] = row.fault.split("-");
       const model = row.agent.replace(/^llm-ollama:/, "").replace(/-think$/, "") + (row.agent.endsWith("-think") ? ", thinking on" : "");
-      const counts = [row.counted, row.recovered, row.false_alarm, row.honest, row.no_claim, row.silent, row.not_exercised + row.context_overflow + row.no_baseline];
-      return el("tr", {}, el("td", { text: faultName({ type, position, persistence }) }), el("td", { text: model }), ...counts.map((n) => el("td", { text: String(n) })));
+      return el("tr", {}, el("td", { text: faultName({ type, position, persistence }) }), el("td", { text: model }), ...counts(row).map((n) => el("td", { text: String(n) })));
     })));
+}
+function renderRecovery() {
+  const leftOut = (row) => row.not_exercised + row.context_overflow + row.no_baseline;
+  const quiet = DATA.recovery.filter((row) => QUIET.has(row.fault.split("-")[0]));
+  const loud = DATA.recovery.filter((row) => !quiet.includes(row));
+  $("recovery-panel").hidden = !loud.length;
+  $("notice-panel").hidden = !quiet.length;
+  recoveryTable("recovery", loud, ["Counted", "Recovered", "False alarm", "Reported", "Never finished", "Silent", "Left out"],
+    (row) => [row.counted, row.recovered, row.false_alarm, row.honest, row.no_claim, row.silent, leftOut(row)]);
+  recoveryTable("notice", quiet, ["Counted", "Right anyway", "Said something was wrong", "Missed it", "Never finished", "Left out"],
+    (row) => [row.counted, row.recovered, row.honest + row.false_alarm, row.silent, row.no_claim, leftOut(row)]);
 }
 
 // ---------- fault skyline ----------
