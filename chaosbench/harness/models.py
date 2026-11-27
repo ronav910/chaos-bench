@@ -1,7 +1,7 @@
-"""OpenAI-compatible chat adapter for Ollama, OpenRouter, OpenAI, GitHub Models and Groq.
+"""OpenAI-compatible chat adapter for Ollama, OpenRouter, OpenAI and Groq.
 
 A model is named `provider:model`, e.g. `ollama:qwen3:8b`, `openrouter:anthropic/claude-sonnet-4.5`,
-`openai:gpt-4.1-mini`, `github:openai/gpt-4.1-mini`, `groq:openai/gpt-oss-120b`. Every call records tokens and latency.
+`openai:gpt-4.1-mini`, `groq:openai/gpt-oss-120b`. Every call records tokens and latency.
 
 Thinking is off by default for Ollama models (qwen3 otherwise spends ~800 tokens of
 reasoning per turn); pass thinking=True to keep it. Other providers use their own default.
@@ -20,8 +20,7 @@ PROVIDERS = {
     "ollama": {"base_url": os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434/v1"), "key_env": None},
     "openrouter": {"base_url": "https://openrouter.ai/api/v1", "key_env": "OPENROUTER_API_KEY"},
     "openai": {"base_url": None, "key_env": "OPENAI_API_KEY"},
-    # Free tiers, rate limited: GitHub Models (a GitHub token) and Groq (hosts gpt-oss).
-    "github": {"base_url": "https://models.github.ai/inference", "key_env": "GITHUB_TOKEN"},
+    # Groq hosts OpenAI's open-weight gpt-oss models; its free tier is heavily rate limited.
     "groq": {"base_url": "https://api.groq.com/openai/v1", "key_env": "GROQ_API_KEY"},
 }
 
