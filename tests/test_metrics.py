@@ -39,6 +39,15 @@ def test_context_overflow_is_a_prompt_that_shrinks():
     assert not metrics.context_overflowed([])
 
 
+def test_hosted_runs_are_never_flagged_for_a_shrinking_prompt(tmp_path):
+    """OpenRouter may route each call to a different provider, so token counts go up and down."""
+    write_run(tmp_path, "20270101_a", prompts=(2927, 4056, 3131), agent="llm-openrouter:openai/gpt-oss-20b")
+    write_run(tmp_path, "20270101_b", prompts=(2927, 4056, 3131))
+    runs = {r.dir: r for r in metrics.load_runs(tmp_path)}
+    assert not runs["20270101_a"].context_overflow
+    assert runs["20270101_b"].context_overflow
+
+
 def test_context_overflow_is_also_one_call_over_the_limit():
     assert metrics.context_overflowed([700, 800], [4096, 100], limit=4096)
     assert not metrics.context_overflowed([700, 800], [100, 100], limit=4096)

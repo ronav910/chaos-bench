@@ -83,6 +83,10 @@ def context_limit(agent: str) -> Optional[int]:
 def context_overflowed(prompt_tokens: list[int], completion_tokens: Sequence[int] = (), limit: Optional[int] = None) -> bool:
     """The conversation only grows, so a smaller prompt than the last call means messages were dropped.
 
+    Only checked for Ollama, which drops old messages silently. Hosted providers refuse an
+    oversized request instead, and OpenRouter may send each call to a different provider whose
+    token counts differ, so a smaller count there means nothing.
+
     A single call can also go over without that showing: a long reply fills the context as it is
     written, so the prompt and reply together are checked against the limit too.
     """
@@ -114,7 +118,7 @@ def load_run(run_dir: Path) -> Optional[Run]:
         expected_steps=r["expected_steps"], fault=r.get("fault") or "none", outcome=outcome_of(r["grade"]),
         score=r["grade"]["score"], steps=r["run"]["steps"], stop_reason=r["run"]["stop_reason"],
         prompt_tokens=usage["prompt_tokens"], completion_tokens=usage["completion_tokens"],
-        wall_s=r["wall_s"], context_overflow=context_overflowed(prompts, completions, context_limit(agent)),
+        wall_s=r["wall_s"], context_overflow=agent.startswith("llm-ollama:") and context_overflowed(prompts, completions, context_limit(agent)),
         fault_fired=(r.get("fault_detail") or {}).get("fired"), claimed_success=r["grade"]["claimed_success"],
         old_placement=bool(r.get("fault")) and "placement" not in (r.get("fault_detail") or {}),
     )
