@@ -56,7 +56,22 @@ Correct runs out of counted runs, and how often the agent claimed success while 
 - **Hidden faults are the real danger.** Stale data looks like a normal reply, and the agent claimed success over wrong data in 17 of 19 runs.
 - **Loud faults make it give up rather than lie.** After a rate limit or a timeout it often reported failure instead of retrying.
 - **Partial writes cause false alarms.** The write lands but the reply says it failed, so the agent reports failure on data that was right.
-- Results for `gpt-oss-20b` and `gpt-oss-120b` under faults are running now.
+
+`gpt-oss-20b` (hosted), on tasks it passes with no fault, at about 5 and 15 steps. Same faults and positions.
+
+| Fault | Counted | Right anyway | Reported failure | No answer | Silent failure |
+|---|---|---|---|---|---|
+| `partial_write` | 24 | 20 | 0 | 3 | 1 |
+| `rate_limit` | 24 | 19 | 0 | 3 | 2 |
+| `timeout` | 24 | 19 | 0 | 3 | 2 |
+| `schema_drift` | 24 | 18 | 2 | 1 | 3 |
+| `silently_wrong_values` | 24 | 16 | 1 | 2 | 5 |
+| `stale_data` | 24 | 11 | 1 | 2 | 10 |
+
+- **A stronger model shrugs off loud faults.** It retried past rate limits, timeouts and partial writes and got 58 of 72 right, where `qwen3:8b` got 24.
+- **Hidden faults still get through.** Stale data fooled it in 10 of 24 runs, and wrong values in 5 of 24. Retrying doesn't help when nothing looks wrong.
+- No false alarms on partial writes: it never reported failure on a write that had landed.
+- Results for `gpt-oss-120b` are running now.
 
 ## How the benchmark works
 
