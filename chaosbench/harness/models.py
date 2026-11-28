@@ -24,9 +24,15 @@ PROVIDERS = {
     "groq": {"base_url": "https://api.groq.com/openai/v1", "key_env": "GROQ_API_KEY"},
 }
 
-# OpenRouter hosts that mangle tool calls. AkashML drops free-form object arguments, so
-# gpt-oss writes arrived with no `body` (tested 2026-11-28: 0 of 4 kept it, other hosts 12 of 12).
-OPENROUTER_IGNORE = ["AkashML"]
+# OpenRouter hosts that drop free-form object tool arguments, so gpt-oss writes arrive with no
+# `body` (API answers 422 and the agent loops to max_steps). Counted from trajectories 2026-11-28:
+# AkashML, PrimeIntellect and DeepInfra dropped every body; the hosts in OPENROUTER_ONLY kept every one.
+OPENROUTER_IGNORE = ["AkashML", "PrimeIntellect", "DeepInfra"]
+# Models we have checked host by host are pinned to those hosts, with no fallback to others.
+OPENROUTER_ONLY = {
+    "openai/gpt-oss-120b": ["Near AI", "BaseTen", "Amazon Bedrock"],
+    "openai/gpt-oss-20b": ["Groq", "Darkbloom"],
+}
 
 
 @dataclass
@@ -88,7 +94,8 @@ class ChatModel:
         if self.provider == "ollama" and not self.thinking:
             extra = {"reasoning_effort": "none"}
         elif self.provider == "openrouter":
-            extra = {"provider": {"ignore": OPENROUTER_IGNORE}}
+            only = OPENROUTER_ONLY.get(self.model)
+            extra = {"provider": {"only": only, "allow_fallbacks": False} if only else {"ignore": OPENROUTER_IGNORE}}
         t0 = time.monotonic()
         resp = self._client.chat.completions.create(
             model=self.model, messages=messages, tools=tools,

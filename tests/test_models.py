@@ -1,6 +1,6 @@
 from types import SimpleNamespace
 
-from chaosbench.harness.models import OPENROUTER_IGNORE, ChatModel
+from chaosbench.harness.models import OPENROUTER_IGNORE, OPENROUTER_ONLY, ChatModel
 
 
 def fake_response(provider=None):
@@ -25,9 +25,17 @@ def test_openrouter_skips_hosts_that_drop_tool_arguments(monkeypatch):
     m = ChatModel("openrouter:openai/gpt-oss-120b")
     sent = capture(m, fake_response("BaseTen"))
     reply = m.complete([{"role": "user", "content": "hi"}], [])
-    assert sent["extra_body"] == {"provider": {"ignore": OPENROUTER_IGNORE}}
-    assert "AkashML" in OPENROUTER_IGNORE
+    assert sent["extra_body"] == {"provider": {"only": OPENROUTER_ONLY["openai/gpt-oss-120b"], "allow_fallbacks": False}}
+    assert not set(OPENROUTER_IGNORE) & {h for hosts in OPENROUTER_ONLY.values() for h in hosts}
     assert reply.served_by == "BaseTen"
+
+
+def test_unchecked_openrouter_models_still_skip_known_bad_hosts(monkeypatch):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test")
+    m = ChatModel("openrouter:qwen/qwen3-32b")
+    sent = capture(m, fake_response())
+    m.complete([{"role": "user", "content": "hi"}], [])
+    assert sent["extra_body"] == {"provider": {"ignore": OPENROUTER_IGNORE}}
 
 
 def test_ollama_keeps_its_own_settings():
