@@ -574,7 +574,7 @@ footer { color: var(--faint); font-size: 13px; max-width: 70ch; margin-top: 26px
 
     <div class="band">
       <div class="section-head">
-        <h2 class="display"><span>Every number here is a real run.</span><span class="dim">Free local models, nothing mocked up.</span></h2>
+        <h2 class="display"><span>Every number here is a real run.</span><span class="dim">Open models, run locally or hosted, nothing mocked up.</span></h2>
       </div>
       <div class="bento" id="home-bento"></div>
     </div>
@@ -591,9 +591,10 @@ footer { color: var(--faint); font-size: 13px; max-width: 70ch; margin-top: 26px
           <li><span class="done">&#10003;</span><span>Fault engine, proxy and report, packaged for pip and Docker</span></li>
           <li><span class="done">&#10003;</span><span>Connect faults to benchmark runs, with a first grid on short tasks</span></li>
           <li><span class="done">&#10003;</span><span>Proxy support for MCP tool servers</span></li>
-          <li><span class="todo">&#9675;</span><span>Test every fault early and late, and when it never clears</span></li>
-          <li><span class="todo">&#9675;</span><span>Give the model more memory for tasks over 15 steps</span></li>
-          <li><span class="todo">&#9675;</span><span>Test a stronger free model</span></li>
+          <li><span class="done">&#10003;</span><span>Test every fault early, middle and late on short tasks</span></li>
+          <li><span class="todo">&#9675;</span><span>Test faults that never clear</span></li>
+          <li><span class="done">&#10003;</span><span>Give the model more memory for tasks over 15 steps</span></li>
+          <li><span class="done">&#10003;</span><span>Test more models: qwen2.5, llama3.1, gpt-oss</span></li>
         </ul></div>
       </div>
     </div>
@@ -728,6 +729,7 @@ const TABS = [
 ];
 const THINK_FILTERS = [["all", "All"], ["off", "Thinking off"], ["on", "Thinking on"]];
 const $ = (id) => document.getElementById(id);
+const modelName = (agent) => agent.replace(/^llm-/, "").replace(/^(ollama|openrouter|groq|openai):/, "").replace(/^openai\//, "").replace(/-think$/, "");
 const el = (tag, props = {}, ...kids) => { const n = document.createElement(tag); for (const [k, v] of Object.entries(props)) { if (k === "class") n.className = v; else if (k === "text") n.textContent = v; else if (k.startsWith("on")) n.addEventListener(k.slice(2), v); else n.setAttribute(k, v); } n.append(...kids); return n; };
 const uncounted = (r) => r.overflow || r.notExercised;
 const state = (r) => uncounted(r) ? "overflow" : r.outcome === "passed" && r.claimed === false ? "false_alarm" : r.outcome;
@@ -1214,7 +1216,7 @@ function recoveryTable(id, rows, heads, counts) {
   $(id).append(el("thead", {}, el("tr", {}, ...["Fault", "Model", ...heads].map((h) => el("th", { text: h })))),
     el("tbody", {}, ...rows.map((row) => {
       const [type, position, persistence] = row.fault.split("-");
-      const model = row.agent.replace(/^llm-ollama:/, "").replace(/-think$/, "") + (row.agent.endsWith("-think") ? ", thinking on" : "");
+      const model = modelName(row.agent).replace(/-think$/, "") + (row.agent.endsWith("-think") ? ", thinking on" : "");
       return el("tr", {}, el("td", { text: faultName({ type, position, persistence }) }), el("td", { text: model }), ...counts(row).map((n) => el("td", { text: String(n) })));
     })));
 }
@@ -1236,7 +1238,7 @@ const FLAT_INTRO = "Each square is one run, by fault and timing. Red is where th
 const SKY_INTRO = "One tower per fault and timing. The taller it is, the less often the agent recovered. Red is where it claimed success anyway.";
 const SKY_PITCH = 60 * Math.PI / 180, SKY_UNIT = 64, SKY_TALL = 1.5;
 const SEGMENTS = [["silent", "--silent", "Claimed success, data wrong"], ["said", "--honest", "Said it failed"], ["open", "--noclaim", "Never finished"]];
-const agentLabel = (agent) => agent.replace(/^llm-(ollama:)?/, "").replace(/-think$/, "") + (agent.endsWith("-think") ? ", thinking on" : "");
+const agentLabel = (agent) => modelName(agent) + (agent.endsWith("-think") ? ", thinking on" : "");
 function skyModels() {
   const counted = {};
   for (const row of DATA.recovery) counted[row.agent] = (counted[row.agent] ?? 0) + row.counted;

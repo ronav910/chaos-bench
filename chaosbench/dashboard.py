@@ -45,6 +45,14 @@ def nearest_length(expected_steps: int) -> int:
     return min(LENGTHS, key=lambda length: abs(length - expected_steps))
 
 
+def model_name(agent: str) -> str:
+    """qwen3:8b-32k, gpt-oss-20b: the model, without the provider or the thinking tag."""
+    name = agent.removeprefix("llm-")
+    for provider in ("ollama:", "openrouter:", "groq:", "openai:"):
+        name = name.removeprefix(provider)
+    return name.removeprefix("openai/").removesuffix("-think")
+
+
 def model_run(run_dir: Path) -> Optional[dict[str, Any]]:
     run = load_run(run_dir)
     # Old-placement fault runs measured a different position, so they stay off the site.
@@ -75,7 +83,7 @@ def model_run(run_dir: Path) -> Optional[dict[str, Any]]:
     return {
         "fault": None if run.fault == "none" else run.fault, "faultDetail": result.get("fault_detail"),
         "notExercised": run.not_exercised, "faultEvents": fault_events,
-        "id": run.dir, "agent": run.agent, "family": run.family, "model": run.agent.removeprefix("llm-ollama:").removesuffix("-think"),
+        "id": run.dir, "agent": run.agent, "family": run.family, "model": model_name(run.agent),
         "thinking": run.agent.endswith("-think"), "size": run.size, "seed": run.seed,
         "expected": run.expected_steps, "length": nearest_length(run.expected_steps), "outcome": run.outcome,
         "score": run.score, "steps": run.steps, "stop": run.stop_reason, "overflow": run.context_overflow,
