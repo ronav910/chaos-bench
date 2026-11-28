@@ -95,7 +95,8 @@ class LLMAgent:
             traj.log("model", content=reply.content, finish_reason=reply.finish_reason,
                      tool_calls=[{"id": c.id, "name": c.name, "arguments": c.arguments} for c in reply.tool_calls],
                      prompt_tokens=reply.prompt_tokens, completion_tokens=reply.completion_tokens,
-                     latency_s=round(reply.latency_s, 3))
+                     latency_s=round(reply.latency_s, 3),
+                     **({"served_by": reply.served_by} if reply.served_by else {}))
             messages.append(reply.message)
 
             if not reply.tool_calls:

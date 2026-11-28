@@ -24,6 +24,10 @@ PROVIDERS = {
     "groq": {"base_url": "https://api.groq.com/openai/v1", "key_env": "GROQ_API_KEY"},
 }
 
+# OpenRouter hosts that mangle tool calls. AkashML drops free-form object arguments, so
+# gpt-oss writes arrived with no `body` (tested 2026-11-28: 0 of 4 kept it, other hosts 12 of 12).
+OPENROUTER_IGNORE = ["AkashML"]
+
 
 @dataclass
 class ToolCall:
@@ -41,6 +45,7 @@ class Reply:
     prompt_tokens: int
     completion_tokens: int
     latency_s: float
+    served_by: Optional[str] = None  # the host OpenRouter routed this call to
 
 
 @dataclass
@@ -79,7 +84,11 @@ class ChatModel:
         self._n = 0
 
     def complete(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]]) -> Reply:
-        extra = {"reasoning_effort": "none"} if self.provider == "ollama" and not self.thinking else None
+        extra: Optional[dict[str, Any]] = None
+        if self.provider == "ollama" and not self.thinking:
+            extra = {"reasoning_effort": "none"}
+        elif self.provider == "openrouter":
+            extra = {"provider": {"ignore": OPENROUTER_IGNORE}}
         t0 = time.monotonic()
         resp = self._client.chat.completions.create(
             model=self.model, messages=messages, tools=tools,
@@ -106,4 +115,5 @@ class ChatModel:
             prompt_tokens=usage.prompt_tokens if usage else 0,
             completion_tokens=usage.completion_tokens if usage else 0,
             latency_s=latency,
+            served_by=getattr(resp, "provider", None),
         )
