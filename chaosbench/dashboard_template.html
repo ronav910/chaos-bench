@@ -492,6 +492,7 @@ footer { color: var(--faint); font-size: 13px; max-width: 70ch; margin-top: 26px
   .tab .tab-text { grid-template-columns: 1fr; transition: none; }
   .tab-text > span > span { padding-left: 14px; }
 }
+.sub-head { margin: 34px 0 4px; font-size: 20px; }
 </style>
 </head>
 <body>
@@ -631,7 +632,9 @@ footer { color: var(--faint); font-size: 13px; max-width: 70ch; margin-top: 26px
   </section>
 
   <section class="view" id="v-compare">
-    <div class="page-head"><div><h1>Compare</h1><p>The same AI model with thinking off and on. Thinking lets it reason before each action, which takes far longer.</p></div></div>
+    <div class="page-head"><div><h1>Compare</h1><p>Every model on the same tasks and faults, then one model with thinking off and on.</p></div></div>
+    <div class="glass panel"><h2>Models side by side</h2><p>No faults: how many tasks it got right, and how often it claimed success over wrong data. Faults: on tasks it passes with no fault, how often it still got the job right. Hidden faults count as caught when the data stayed right or the agent said something was wrong. Runs that overflowed the model’s memory are left out.</p><div class="scroll"><table id="models-table" style="min-width:760px"></table></div></div>
+    <h2 class="sub-head" id="think-head">Thinking off and on</h2>
     <div class="glass panel"><h2>Average time per run</h2><div class="legend" id="cmp-key"></div><div class="bars" id="cmp-bars"></div></div>
     <div class="glass panel"><h2>Side by side</h2><p>Runs that overflowed the model’s memory are left out.</p><div class="scroll"><table id="cmp-table" style="min-width:680px"></table></div></div>
   </section>
@@ -1134,8 +1137,44 @@ addEventListener("pointerdown", (e) => { if (fluidOpen && !$("nav").contains(e.t
 addEventListener("keydown", (e) => { if (e.key === "Escape" && fluidOpen) { setFluid(false); $("fluid").focus(); } });
 
 // ---------- compare ----------
-function renderCompare() {
+function renderModels() {
   const valid = BASELINE.filter((r) => !r.overflow);
+  const agents = [...new Set(DATA.runs.map((r) => r.agent))];
+  const ratio = (a, b) => b ? `${a} of ${b}` : "–";
+  const share = (a, b) => b ? ` (${Math.round(100 * a / b)}%)` : "";
+  const cell = (main, sub) => el("td", {}, el("div", { style: "display:grid;gap:2px" }, el("span", { text: main }), ...(sub ? [el("small", { style: "color:var(--muted)", text: sub })] : [])));
+  const rows = agents.map((agent) => {
+    const base = valid.filter((r) => r.agent === agent);
+    const at = (l) => base.filter((r) => r.length === l);
+    const passed = (runs) => runs.filter((r) => r.outcome === "passed").length;
+    const silent = base.filter((r) => r.outcome === "silent_failure").length;
+    const rec = DATA.recovery.filter((r) => r.agent === agent);
+    const loud = rec.filter((r) => !QUIET.has(r.fault.split("-")[0])), quiet = rec.filter((r) => QUIET.has(r.fault.split("-")[0]));
+    const sum = (rows, f) => rows.reduce((a, r) => a + f(r), 0);
+    const loudN = sum(loud, (r) => r.counted), quietN = sum(quiet, (r) => r.counted);
+    return { agent, base, passedAll: passed(base), short: [passed(at(5)), at(5).length], long: [passed(at(15)), at(15).length], silent,
+      loud: [sum(loud, (r) => r.recovered), loudN, sum(loud, (r) => r.silent)],
+      quiet: [sum(quiet, (r) => r.recovered + r.honest + r.false_alarm), quietN, sum(quiet, (r) => r.silent)],
+      secs: base.length ? base.reduce((a, r) => a + r.wall_s, 0) / base.length : null };
+  }).filter((r) => r.base.length).sort((a, b) => (b.base.length >= 8) - (a.base.length >= 8) || b.passedAll / b.base.length - a.passedAll / a.base.length);
+  const t = $("models-table");
+  t.replaceChildren(el("thead", {}, el("tr", {}, ...["Model", "No faults: ~5 steps", "No faults: ~15 steps", "Silent, no faults", "Faults: got it right", "Hidden faults: caught", "Time per run"].map((h) => el("th", { text: h })))));
+  t.append(el("tbody", {}, ...rows.map((r) => el("tr", {},
+    cell(agentLabel(r.agent), r.agent.startsWith("llm-ollama:") ? "on a laptop" : "hosted"),
+    cell(ratio(...r.short)), cell(ratio(...r.long)),
+    cell(ratio(r.silent, r.base.length), share(r.silent, r.base.length).trim()),
+    cell(ratio(r.loud[0], r.loud[1]) + share(r.loud[0], r.loud[1]), r.loud[1] ? `${r.loud[2]} silent` : "no tasks passed"),
+    cell(ratio(r.quiet[0], r.quiet[1]) + share(r.quiet[0], r.quiet[1]), r.quiet[1] ? `${r.quiet[2]} missed` : "no tasks passed"),
+    cell(r.secs === null ? "–" : secs(r.secs))))));
+}
+
+function renderCompare() {
+  // Only models run both with thinking off and on belong in this comparison.
+  // A larger-context variant (qwen3:8b-32k) is the same model.
+  const base = (r) => r.model.replace(/-\d+k$/, "");
+  const both = new Set(BASELINE.filter((r) => r.thinking).map(base).filter((m) => BASELINE.some((r) => !r.thinking && base(r) === m)));
+  const valid = BASELINE.filter((r) => !r.overflow && both.has(base(r)));
+  $("think-head").textContent = `Thinking off and on: ${[...both].join(", ")}`;
   const avg = (runs, f) => runs.length ? runs.reduce((a, r) => a + f(r), 0) / runs.length : null;
   const series = [["Thinking off", false, "--series-1"], ["Thinking on", true, "--series-2"]];
   $("cmp-key").replaceChildren(...series.map(([name, , c]) => el("div", {}, el("i", { style: `background:var(${c})` }), name)));
@@ -1412,7 +1451,7 @@ $("f-outcome").append(el("option", { value: "all", text: "All outcomes" }), ...O
 for (const id of ["search", "f-family", "f-outcome", "f-think", "f-sort"]) $(id).addEventListener("input", renderList);
 $("foot").textContent = `Built from ${plural(DATA.runs.length, "model run")} on ${DATA.generated}. Runs that overflowed the model’s memory are left out of every rate.`;
 
-renderHome(); renderJourney(); renderCompare(); renderRecovery(); renderFaultPanel(); renderFaultLog(); renderAudit();
+renderHome(); renderJourney(); renderModels(); renderCompare(); renderRecovery(); renderFaultPanel(); renderFaultLog(); renderAudit();
 watchCounts($("run-stats"));
 watchCounts($("home-stats"));
 renderResults(); renderRuns();
