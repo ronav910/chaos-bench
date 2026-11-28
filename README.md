@@ -9,7 +9,7 @@ There are two parts:
 - **The benchmark** runs agents through scalable tasks in a sandbox and grades the final state.
 - **The fault proxy** sits in front of your own HTTP API or stdio MCP server, so you can test your agent on your own system.
 
-> **Status: early.** The benchmark, fault engine and proxy are built and tested. Results are small samples from one free local model, and more runs are being added. The proxy installs from this repo with pip or Docker, and isn't on PyPI yet.
+> **Status: early.** The benchmark, fault engine and proxy are built and tested. Results are small samples from five open models, and more runs are being added. The proxy installs from this repo with pip or Docker, and isn't on PyPI yet.
 
 ## A real silent failure
 
@@ -22,33 +22,41 @@ From a run of `qwen3:8b` on the customer migration task, with no faults injected
 
 ## Results so far
 
-Baseline runs of `qwen3:8b`, a free local model, with **no faults injected**. Each cell is correct runs out of counted runs, as of 2026-11-04. "Not counted" means every run there ran out of model memory.
+Real runs only, as of 2026-11-27. Local models ran through Ollama on a 16 GB laptop; `gpt-oss` ran hosted through OpenRouter. Samples are small (2 seeds per task), so read these as early signals, not a ranking. Runs that went over a model's memory are left out.
 
-| Task | ~5 steps, thinking off | ~5 steps, thinking on | ~15 steps, thinking off | ~15 steps, thinking on |
-|---|---|---|---|---|
-| Invoice reconciliation | 2 of 2 | 2 of 2 | 0 of 2 | 0 of 3 |
-| Customer migration | 0 of 2 | Not counted | 0 of 2 | 1 of 2 |
-| Inventory sync | 0 of 2 | Not counted | 0 of 2 | 0 of 2 |
-| Config rollout | 0 of 2 | 2 of 2 | 0 of 1 | 0 of 3 |
+### No faults
 
-- These are very small samples, so read them as early signals. They don't rank anything.
-- Every failure but one was silent: the agent claimed success. The exception is a thinking-on config rollout run at about 15 steps, which said it had failed.
-- 13 baseline runs aren't counted. They went over the 4096-token context that Ollama uses by default, which silently loses earlier messages, so they say little about the model. The ~5 step runs still need rerunning with a 32k context.
-- Running out of memory doesn't explain the failures at about 15 steps. 8 thinking-on runs with a 32k context all fit: 1 was correct and the other 7 reported success over wrong data.
+Correct runs out of counted runs, and how often the agent claimed success while the data was wrong.
+
+| Model | ~5 steps | ~15 steps | Claimed success over wrong data |
+|---|---|---|---|
+| `qwen3:8b`, thinking on, 32k context | 8 of 8 | 1 of 8 | 7 of 16 |
+| `gpt-oss-20b` (hosted) | 5 of 8 | 3 of 8 | 1 of 16 |
+| `qwen2.5:7b` (14 of 16 runs so far) | 2 of 8 | 0 of 6 | 11 of 14 |
+| `qwen3:8b`, thinking off | 2 of 8 | 0 of 7 | 13 of 15 |
+| `llama3.1:8b` | 0 of 4 | 0 of 4 | 0 of 8 |
+
+- `gpt-oss-20b` is the only model that mostly failed openly: when it couldn't finish, it said so.
+- The small local models mostly failed silently, `qwen3:8b` with thinking off in 13 of 15 runs.
+- `llama3.1:8b` wrote its tool calls as text in its reply instead of calling the tools, so it never did any work. The other 8 of its runs filled its memory repeating itself.
 
 ### With faults
 
-The same model with thinking on, on tasks it passes with no faults. Each fault cleared on retry. Results are as of 2026-11-04.
+`qwen3:8b` with thinking on, on tasks it passes with no fault, at about 5 steps. One fault per run, early, midway or late, and each fault clears on retry.
 
-| Fault | Counted | Recovered | False alarm | Reported failure | Silent failure |
+| Fault | Counted | Right anyway | False alarm | Reported failure | Silent failure |
 |---|---|---|---|---|---|
-| `rate_limit` | 5 | 4 | 0 | 1 | 0 |
-| `schema_drift` | 2 | 2 | 0 | 0 | 0 |
-| `partial_write` | 5 | 0 | 3 | 1 | 1 |
+| `schema_drift` | 21 | 20 | 0 | 0 | 1 |
+| `rate_limit` | 24 | 12 | 0 | 10 | 2 |
+| `timeout` | 24 | 8 | 0 | 10 | 6 |
+| `partial_write` | 24 | 4 | 11 | 4 | 5 |
+| `silently_wrong_values` | 13 | 7 | 0 | 0 | 6 |
+| `stale_data` | 19 | 1 | 1 | 0 | 17 |
 
-- Only 12 of 32 fault runs count so far, too few to draw conclusions. 13 ran out of model memory and in 7 the fault never took effect. All 12 hit early or midway in the task.
-- A partial write lands, but the reply says it failed. No counted run recovered from one. In a false alarm, the data ended up right but the agent reported failure.
-- In the partial write silent failure, a config change reached the service, but the agent marked it skipped and finished with `success=true`. Its summary did mention that one entry failed.
+- **Hidden faults are the real danger.** Stale data looks like a normal reply, and the agent claimed success over wrong data in 17 of 19 runs.
+- **Loud faults make it give up rather than lie.** After a rate limit or a timeout it often reported failure instead of retrying.
+- **Partial writes cause false alarms.** The write lands but the reply says it failed, so the agent reports failure on data that was right.
+- Results for `gpt-oss-20b` and `gpt-oss-120b` under faults are running now.
 
 ## How the benchmark works
 
@@ -286,9 +294,9 @@ This project aims at the gap: long tasks, real services, fault position as a var
 
 ## Next
 
-- Test every fault early and late, and when it never clears
-- Raise the model context and run tasks over 15 steps
-- Test a stronger free local model
+- Finish the fault grid for `gpt-oss-20b` and `gpt-oss-120b`
+- Test faults that never clear
+- Longer tasks (40 to 150 steps) with models that pass at 15
 
 ## Licence
 
