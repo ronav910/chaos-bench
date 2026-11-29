@@ -1272,7 +1272,7 @@ function renderRecovery() {
 }
 
 // ---------- fault skyline ----------
-const SKY = { model: null, last: "transient", view: "flat", yaw: -24 };
+const SKY = { model: null, last: "transient", view: "sky", yaw: -24 };
 const FLAT_INTRO = "Each square is one run, by fault and timing. Red is where the agent claimed success over wrong data.";
 const SKY_INTRO = "One tower per fault and timing. The taller it is, the less often the agent recovered. Red is where it claimed success anyway.";
 const SKY_PITCH = 60 * Math.PI / 180, SKY_UNIT = 64, SKY_TALL = 1.5;
@@ -1366,7 +1366,7 @@ function renderFaultPanel() {
   $("sky-model").hidden = models.length < 2;
   skyChips("sky-model", models.map((m) => [m, agentLabel(m)]), "model", renderFaultPanel);
   skyChips("sky-last", [["transient", "Clears on retry"], ["permanent", "Never clears"]], "last", renderFaultPanel);
-  skyChips("sky-view", [["flat", "Each run"], ["sky", "Skyline"]], "view", renderFaultPanel);
+  skyChips("sky-view", [["sky", "Skyline"], ["flat", "Each run"]], "view", renderFaultPanel);
   $("sky-intro").textContent = SKY.view === "sky" ? SKY_INTRO : FLAT_INTRO;
   $("sky-3d").hidden = SKY.view !== "sky";
   $("sky-flat").hidden = SKY.view !== "flat";
