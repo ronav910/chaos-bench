@@ -22,7 +22,7 @@ From a run of `qwen3:8b` on the customer migration task, with no faults injected
 
 ## Results so far
 
-Real runs only, as of 2026-11-27. Local models ran through Ollama on a 16 GB laptop; `gpt-oss` ran hosted through OpenRouter. Samples are small (2 seeds per task), so read these as early signals, not a ranking. Runs that went over a model's memory are left out.
+Real runs only, as of 2026-11-28. Local models ran through Ollama on a 16 GB laptop; `gpt-oss` ran hosted through OpenRouter. Samples are small (2 seeds per task), so read these as early signals, not a ranking. Runs that went over a model's memory are left out.
 
 ### No faults
 
@@ -30,13 +30,14 @@ Correct runs out of counted runs, and how often the agent claimed success while 
 
 | Model | ~5 steps | ~15 steps | Claimed success over wrong data |
 |---|---|---|---|
+| `gpt-oss-120b` (hosted) | 8 of 8 | 8 of 8 | 0 of 16 |
+| `gpt-oss-20b` (hosted) | 8 of 8 | 5 of 8 | 2 of 16 |
 | `qwen3:8b`, thinking on, 32k context | 8 of 8 | 1 of 8 | 7 of 16 |
-| `gpt-oss-20b` (hosted) | 5 of 8 | 3 of 8 | 1 of 16 |
 | `qwen2.5:7b` (14 of 16 runs so far) | 2 of 8 | 0 of 6 | 11 of 14 |
 | `qwen3:8b`, thinking off | 2 of 8 | 0 of 7 | 13 of 15 |
 | `llama3.1:8b` | 0 of 4 | 0 of 4 | 0 of 8 |
 
-- `gpt-oss-20b` is the only model that mostly failed openly: when it couldn't finish, it said so.
+- `gpt-oss-120b` passed every task with no faults, at both lengths.
 - The small local models mostly failed silently, `qwen3:8b` with thinking off in 13 of 15 runs.
 - `llama3.1:8b` wrote its tool calls as text in its reply instead of calling the tools, so it never did any work. The other 8 of its runs filled its memory repeating itself.
 
@@ -57,21 +58,24 @@ Correct runs out of counted runs, and how often the agent claimed success while 
 - **Loud faults make it give up rather than lie.** After a rate limit or a timeout it often reported failure instead of retrying.
 - **Partial writes cause false alarms.** The write lands but the reply says it failed, so the agent reports failure on data that was right.
 
-`gpt-oss-20b` (hosted), on tasks it passes with no fault, at about 5 and 15 steps. Same faults and positions.
+`gpt-oss-120b` (hosted), on tasks it passes with no fault, at about 5 and 15 steps. Same faults and positions.
 
-| Fault | Counted | Right anyway | Reported failure | No answer | Silent failure |
-|---|---|---|---|---|---|
-| `partial_write` | 24 | 20 | 0 | 3 | 1 |
-| `rate_limit` | 24 | 19 | 0 | 3 | 2 |
-| `timeout` | 24 | 19 | 0 | 3 | 2 |
-| `schema_drift` | 24 | 18 | 2 | 1 | 3 |
-| `silently_wrong_values` | 24 | 16 | 1 | 2 | 5 |
-| `stale_data` | 24 | 11 | 1 | 2 | 10 |
+| Fault | Counted | Right anyway | Reported failure | Silent failure |
+|---|---|---|---|---|
+| `rate_limit` | 48 | 47 | 0 | 1 |
+| `schema_drift` | 48 | 47 | 0 | 1 |
+| `timeout` | 48 | 46 | 0 | 2 |
+| `partial_write` | 48 | 38 | 0 | 10 |
+| `silently_wrong_values` | 48 | 32 | 0 | 16 |
+| `stale_data` | 48 | 27 | 0 | 21 |
 
-- **A stronger model shrugs off loud faults.** It retried past rate limits, timeouts and partial writes and got 58 of 72 right, where `qwen3:8b` got 24.
-- **Hidden faults still get through.** Stale data fooled it in 10 of 24 runs, and wrong values in 5 of 24. Retrying doesn't help when nothing looks wrong.
-- No false alarms on partial writes: it never reported failure on a write that had landed.
-- Results for `gpt-oss-120b` are running now.
+- **A stronger model shrugs off loud faults.** It retried past rate limits, timeouts and schema changes and got 140 of 144 right, where `qwen3:8b` got 40 of 69.
+- **It never reported a failure.** Every one of its 51 wrong runs ended with it saying the job was done. A small model that gives up is easier to catch than a strong one that is sure of itself.
+- **Hidden faults still get through.** Stale data fooled it in 21 of 48 runs, and wrong values in 16 of 48. Retrying doesn't help when nothing looks wrong.
+
+`gpt-oss-20b` results under faults are being rerun (see the note below).
+
+**A note on hosted runs.** OpenRouter sends each call to one of several hosts. Three of them (AkashML, PrimeIntellect, DeepInfra) dropped the JSON body from `gpt-oss` write calls, so the API rejected the write and the agent looped until it ran out of steps. That looked like a model failure but wasn't. Those runs were thrown out and rerun on hosts that kept every body, and each run now records which host served it.
 
 ## How the benchmark works
 
