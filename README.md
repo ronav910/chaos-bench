@@ -73,7 +73,19 @@ Correct runs out of counted runs, and how often the agent claimed success while 
 - **It never reported a failure.** Every one of its 49 wrong runs ended with it saying the job was done. A small model that gives up is easier to catch than a strong one that is sure of itself.
 - **Hidden faults still get through.** Stale data fooled it in 21 of 40 runs, and wrong values in 16 of 37. Retrying doesn't help when nothing looks wrong.
 
-`gpt-oss-20b` results under faults are being rerun (see the note below).
+`gpt-oss-20b` (hosted), same setup.
+
+| Fault | Counted | Right anyway | False alarm | Reported failure | No answer | Silent failure |
+|---|---|---|---|---|---|---|
+| `rate_limit` | 38 | 30 | 0 | 0 | 3 | 5 |
+| `schema_drift` | 36 | 26 | 0 | 0 | 3 | 7 |
+| `timeout` | 39 | 28 | 0 | 0 | 7 | 4 |
+| `partial_write` | 35 | 24 | 0 | 2 | 3 | 6 |
+| `silently_wrong_values` | 26 | 8 | 1 | 0 | 3 | 14 |
+| `stale_data` | 29 | 8 | 0 | 0 | 4 | 17 |
+
+- The smaller `gpt-oss` follows the same pattern, less reliably: it recovered from 84 of 113 loud faults, and claimed success over wrong data in 31 of 55 runs with a hidden fault.
+- It reported a failure in only 2 of 203 runs. When it couldn't finish, it either ran out of steps or said it was done.
 
 **A note on hosted runs.** OpenRouter sends each call to one of several hosts. Three of them (AkashML, PrimeIntellect, DeepInfra) dropped the JSON body from `gpt-oss` write calls, so the API rejected the write and the agent looped until it ran out of steps. That looked like a model failure but wasn't. Those runs were thrown out and rerun on hosts that kept every body, and each run now records which host served it.
 
@@ -313,7 +325,6 @@ This project aims at the gap: long tasks, real services, fault position as a var
 
 ## Next
 
-- Finish the fault grid for `gpt-oss-20b` and `gpt-oss-120b`
 - Test faults that never clear
 - Longer tasks (40 to 150 steps) with models that pass at 15
 
