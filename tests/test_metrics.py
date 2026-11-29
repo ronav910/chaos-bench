@@ -48,6 +48,16 @@ def test_hosted_runs_are_never_flagged_for_a_shrinking_prompt(tmp_path):
     assert runs["20270101_b"].context_overflow
 
 
+def test_runs_served_by_a_host_that_drops_tool_arguments_do_not_count(tmp_path):
+    good = write_run(tmp_path, "20270101_a", agent="llm-openrouter:openai/gpt-oss-120b")
+    bad = write_run(tmp_path, "20270101_b", agent="llm-openrouter:openai/gpt-oss-120b")
+    lines = [{"type": "model", "prompt_tokens": 100, "completion_tokens": 0, "served_by": h}
+             for h in ("BaseTen", metrics.OPENROUTER_IGNORE[0])]
+    (bad / "trajectory.jsonl").write_text("\n".join(json.dumps(x) for x in lines))
+    assert metrics.load_run(bad) is None
+    assert [r.dir for r in metrics.load_runs(tmp_path)] == [good.name]
+
+
 def test_context_overflow_is_also_one_call_over_the_limit():
     assert metrics.context_overflowed([700, 800], [4096, 100], limit=4096)
     assert not metrics.context_overflowed([700, 800], [100, 100], limit=4096)

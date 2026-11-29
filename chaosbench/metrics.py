@@ -30,6 +30,7 @@ from pathlib import Path
 from typing import Any, Iterable, Optional, Sequence
 
 from . import config
+from .harness.models import OPENROUTER_IGNORE
 
 # Thinking on, from before run folders were tagged with -think.
 UNTAGGED_THINKING_BEFORE = "20261028-0611"
@@ -96,7 +97,9 @@ def context_overflowed(prompt_tokens: list[int], completion_tokens: Sequence[int
 
 
 def load_run(run_dir: Path) -> Optional[Run]:
-    """None for a run that did not finish (no result.json yet)."""
+    """None for a run that did not finish (no result.json yet), or that any call was served by an
+    OpenRouter host known to drop tool arguments: its result says nothing about the model, and
+    returning None makes the planner run it again."""
     result = run_dir / "result.json"
     if not result.exists():
         return None
@@ -107,6 +110,8 @@ def load_run(run_dir: Path) -> Optional[Run]:
         for line in trajectory.read_text().splitlines():
             event = json.loads(line)
             if event["type"] == "model":
+                if event.get("served_by") in OPENROUTER_IGNORE:
+                    return None
                 prompts.append(event["prompt_tokens"])
                 completions.append(event["completion_tokens"])
     agent = r["agent"]
