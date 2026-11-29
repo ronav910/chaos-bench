@@ -96,24 +96,37 @@ def context_overflowed(prompt_tokens: list[int], completion_tokens: Sequence[int
     return limit is not None and any(p + c > limit for p, c in zip(prompt_tokens, completion_tokens))
 
 
+def _write_without_body(event: dict[str, Any]) -> bool:
+    if event.get("name") != "http_request":
+        return False
+    args = event.get("args") or "{}"
+    try:
+        args = json.loads(args) if isinstance(args, str) else args
+    except json.JSONDecodeError:
+        return False
+    return isinstance(args, dict) and args.get("method") in ("POST", "PUT", "PATCH") and "body" not in args
+
+
 def load_run(run_dir: Path) -> Optional[Run]:
-    """None for a run that did not finish (no result.json yet), or that any call was served by an
-    OpenRouter host known to drop tool arguments: its result says nothing about the model, and
-    returning None makes the planner run it again."""
+    """None for a run that did not finish (no result.json yet), or where an OpenRouter host known
+    to drop tool arguments served a write that arrived with no body: that result says nothing
+    about the model, and returning None makes the planner run it again."""
     result = run_dir / "result.json"
     if not result.exists():
         return None
     r = json.loads(result.read_text())
     prompts, completions = [], []
+    host = None
     trajectory = run_dir / "trajectory.jsonl"
     if trajectory.exists():
         for line in trajectory.read_text().splitlines():
             event = json.loads(line)
             if event["type"] == "model":
-                if event.get("served_by") in OPENROUTER_IGNORE:
-                    return None
+                host = event.get("served_by")
                 prompts.append(event["prompt_tokens"])
                 completions.append(event["completion_tokens"])
+            elif event["type"] == "tool" and host in OPENROUTER_IGNORE and _write_without_body(event):
+                return None
     agent = r["agent"]
     if agent.startswith("llm-") and not agent.endswith("-think") and run_dir.name < UNTAGGED_THINKING_BEFORE:
         agent += "-think"

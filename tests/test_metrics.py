@@ -48,14 +48,22 @@ def test_hosted_runs_are_never_flagged_for_a_shrinking_prompt(tmp_path):
     assert runs["20270101_b"].context_overflow
 
 
-def test_runs_served_by_a_host_that_drops_tool_arguments_do_not_count(tmp_path):
-    good = write_run(tmp_path, "20270101_a", agent="llm-openrouter:openai/gpt-oss-120b")
-    bad = write_run(tmp_path, "20270101_b", agent="llm-openrouter:openai/gpt-oss-120b")
-    lines = [{"type": "model", "prompt_tokens": 100, "completion_tokens": 0, "served_by": h}
-             for h in ("BaseTen", metrics.OPENROUTER_IGNORE[0])]
-    (bad / "trajectory.jsonl").write_text("\n".join(json.dumps(x) for x in lines))
-    assert metrics.load_run(bad) is None
-    assert [r.dir for r in metrics.load_runs(tmp_path)] == [good.name]
+def test_runs_where_a_bad_host_dropped_a_write_body_do_not_count(tmp_path):
+    bad_host = metrics.OPENROUTER_IGNORE[0]
+    put = {"method": "PUT", "path": "/x", "service": "s"}
+
+    def run(name, host, args):
+        d = write_run(tmp_path, name, agent="llm-openrouter:openai/gpt-oss-120b")
+        lines = [{"type": "model", "prompt_tokens": 100, "completion_tokens": 0, "served_by": host},
+                 {"type": "tool", "name": "http_request", "args": json.dumps(args)}]
+        (d / "trajectory.jsonl").write_text("\n".join(json.dumps(x) for x in lines))
+        return d
+
+    dropped = run("20270101_a", bad_host, put)
+    kept = run("20270101_b", bad_host, {**put, "body": {"a": 1}})
+    good_host = run("20270101_c", "BaseTen", put)  # a model may forget the body itself
+    assert metrics.load_run(dropped) is None
+    assert [r.dir for r in metrics.load_runs(tmp_path)] == [kept.name, good_host.name]
 
 
 def test_context_overflow_is_also_one_call_over_the_limit():
