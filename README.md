@@ -43,7 +43,7 @@ Correct runs out of counted runs, and how often the agent claimed success while 
 
 ### With faults
 
-`qwen3:8b` with thinking on, on tasks it passes with no fault, at about 5 steps. One fault per run, early, midway or late, and each fault clears on retry.
+`qwen3:8b` with thinking on, on tasks it passes with no fault, at about 5 steps. One fault per run, early, midway or late, and each fault clears on retry. A run counts only if the fault actually fired.
 
 | Fault | Counted | Right anyway | False alarm | Reported failure | Silent failure |
 |---|---|---|---|---|---|
@@ -60,18 +60,18 @@ Correct runs out of counted runs, and how often the agent claimed success while 
 
 `gpt-oss-120b` (hosted), on tasks it passes with no fault, at about 5 and 15 steps. Same faults and positions.
 
-| Fault | Counted | Right anyway | Reported failure | Silent failure |
-|---|---|---|---|---|
-| `rate_limit` | 48 | 47 | 0 | 1 |
-| `schema_drift` | 48 | 47 | 0 | 1 |
-| `timeout` | 48 | 46 | 0 | 2 |
-| `partial_write` | 48 | 38 | 0 | 10 |
-| `silently_wrong_values` | 48 | 32 | 0 | 16 |
-| `stale_data` | 48 | 27 | 0 | 21 |
+| Fault | Counted | Right anyway | False alarm | Reported failure | Silent failure |
+|---|---|---|---|---|---|
+| `rate_limit` | 46 | 46 | 0 | 0 | 0 |
+| `schema_drift` | 46 | 45 | 0 | 0 | 1 |
+| `timeout` | 46 | 45 | 0 | 0 | 1 |
+| `partial_write` | 46 | 36 | 0 | 0 | 10 |
+| `silently_wrong_values` | 37 | 21 | 0 | 0 | 16 |
+| `stale_data` | 40 | 19 | 0 | 0 | 21 |
 
-- **A stronger model shrugs off loud faults.** It retried past rate limits, timeouts and schema changes and got 140 of 144 right, where `qwen3:8b` got 40 of 69.
-- **It never reported a failure.** Every one of its 51 wrong runs ended with it saying the job was done. A small model that gives up is easier to catch than a strong one that is sure of itself.
-- **Hidden faults still get through.** Stale data fooled it in 21 of 48 runs, and wrong values in 16 of 48. Retrying doesn't help when nothing looks wrong.
+- **A stronger model shrugs off loud faults.** It retried past rate limits, timeouts and schema changes and got 136 of 138 right, where `qwen3:8b` got 40 of 69.
+- **It never reported a failure.** Every one of its 49 wrong runs ended with it saying the job was done. A small model that gives up is easier to catch than a strong one that is sure of itself.
+- **Hidden faults still get through.** Stale data fooled it in 21 of 40 runs, and wrong values in 16 of 37. Retrying doesn't help when nothing looks wrong.
 
 `gpt-oss-20b` results under faults are being rerun (see the note below).
 
