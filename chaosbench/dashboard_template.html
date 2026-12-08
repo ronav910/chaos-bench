@@ -365,7 +365,11 @@ ul.plain { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; fo
 ul.plain li { display: grid; grid-template-columns: 20px 1fr; gap: 8px; color: var(--muted); }
 ul.plain li > span:first-child { font-weight: 700; }
 .done { color: var(--accent); } .todo { color: var(--faint); }
-footer { color: var(--faint); font-size: 13px; max-width: 70ch; margin-top: 26px; }
+footer { color: var(--faint); font-size: 13px; max-width: 70ch; margin-top: 26px; display: grid; gap: 8px; }
+footer .credit { color: var(--muted); font-size: 14px; margin: 0; }
+footer .credit strong { color: var(--fg); font-weight: 600; }
+footer .credit a { color: var(--fg); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--hairline-strong); }
+footer .credit a:hover { text-decoration-color: currentColor; }
 .tip { position: fixed; z-index: 40; pointer-events: none; padding: 7px 11px; border-radius: 8px; font-size: 13px; background: var(--surface-2); border: 1px solid var(--hairline-strong); box-shadow: 0 12px 30px rgba(0,0,0,.35); max-width: 280px; }
 
 @media (max-width: 880px) {
@@ -679,7 +683,10 @@ footer { color: var(--faint); font-size: 13px; max-width: 70ch; margin-top: 26px
     </tbody></table></div></div>
     <div class="glass panel"><h2>Using an MCP server?</h2><p>For a tool server that runs over stdio, run this in place of the server command in your MCP client’s config. It starts the server and injects the same faults into its tool calls. Add <code>"read_tools": ["get_*"]</code> to the config for read-only tools the server doesn’t mark. The report works the same way.</p><div class="copyrow"><pre id="mcp-cmd">chaosbench-mcp --config faults.json -- your-server-command</pre><button class="copy" type="button" data-copy="mcp-cmd">Copy</button></div></div>
   </section>
-  <footer><span id="foot"></span></footer>
+  <footer>
+    <p class="credit">Built by <strong>Ronav Patel</strong>: designed, built and run solo. Open to SWE roles · <a id="mail" href="#">email</a> · <a href="https://www.linkedin.com/in/ronav-patel" target="_blank" rel="noopener">LinkedIn</a></p>
+    <span id="foot"></span>
+  </footer>
   <div class="closing" aria-hidden="true"><div class="deco arc"></div><div class="wordmark">CHAOS BENCH</div></div>
 </main>
 </div>
@@ -1449,6 +1456,8 @@ document.addEventListener("pointermove", (e) => {
 $("f-family").append(el("option", { value: "all", text: "All tasks" }), ...Object.entries(FAMILIES).map(([k, [n]]) => el("option", { value: k, text: n })));
 $("f-outcome").append(el("option", { value: "all", text: "All outcomes" }), ...Object.entries(OUTCOMES).map(([k, [n]]) => el("option", { value: k, text: n })), el("option", { value: "overflow", text: "Not counted" }));
 for (const id of ["search", "f-family", "f-outcome", "f-think", "f-sort"]) $(id).addEventListener("input", renderList);
+// Put the address together here so it isn't sitting in the HTML for scrapers.
+{ const mail = ["pate2303", "purdue.edu"].join("@"); $("mail").href = "mailto:" + mail; $("mail").textContent = mail; }
 $("foot").textContent = `Built from ${plural(DATA.runs.length, "model run")} on ${DATA.generated}. Runs that overflowed the model’s memory are left out of every rate.`;
 
 renderHome(); renderJourney(); renderModels(); renderCompare(); renderRecovery(); renderFaultPanel(); renderFaultLog(); renderAudit();
