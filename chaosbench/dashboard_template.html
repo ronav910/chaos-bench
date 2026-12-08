@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="claude:viewport-fit-sides" content="cover">
 <title>Chaos Bench</title>
+<meta name="author" content="Ronav Patel">
 <meta name="description" content="Chaos testing for AI agents. Real jobs, real databases, faults injected mid-task, and a grader that checks whether the agent's success report was true.">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Chaos Bench">
@@ -114,6 +115,13 @@ main { max-width: 1180px; margin: 0 auto; padding: 0 28px 56px; border-inline: 1
 .btn:hover { transform: translateY(-1px); }
 .btn.primary { background: var(--cta); color: var(--on-cta); box-shadow: 0 0 26px var(--glow); }
 .btn.ghost { background: transparent; border-color: var(--hairline-strong); }
+.byline { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 22px 0 0; padding: 7px 14px; border: 1px solid var(--hairline-strong); border-radius: 999px; background: var(--surface-2); color: var(--muted); font-size: 14px; position: relative; }
+.byline strong { color: var(--fg); font-weight: 600; }
+.byline a { color: var(--fg); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--hairline-strong); }
+.byline a:hover { text-decoration-color: currentColor; }
+.byline > span { display: inline-flex; align-items: center; gap: 8px; }
+.byline-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 10px var(--accent); }
+@media (max-width: 560px) { .byline { flex-direction: column; border-radius: 16px; gap: 4px; } .byline > .byline-sep { display: none; } }
 .text-btn { justify-self: start; background: none; border: 0; padding: 0; color: var(--fg); font: 500 13px var(--mono); border-bottom: 1px solid var(--hairline-strong); cursor: pointer; }
 .text-btn:hover { border-color: var(--accent); }
 
@@ -526,6 +534,7 @@ footer .credit a:hover { text-decoration-color: currentColor; }
         <button class="btn primary" type="button" data-go="results">See the results</button>
         <button class="btn ghost" type="button" id="to-how">How it works</button>
       </div>
+      <p class="byline"><span><span class="byline-dot" aria-hidden="true"></span>Built solo by <strong>Ronav Patel</strong></span><span class="byline-sep" aria-hidden="true">·</span><span>Open to SWE roles · <a href="https://www.linkedin.com/in/ronav-patel" target="_blank" rel="noopener">LinkedIn</a> · <a class="mail-link" href="#">Email</a></span></p>
     </div>
     <div class="stat-cards" id="home-stats"></div>
 
@@ -1457,7 +1466,8 @@ $("f-family").append(el("option", { value: "all", text: "All tasks" }), ...Objec
 $("f-outcome").append(el("option", { value: "all", text: "All outcomes" }), ...Object.entries(OUTCOMES).map(([k, [n]]) => el("option", { value: k, text: n })), el("option", { value: "overflow", text: "Not counted" }));
 for (const id of ["search", "f-family", "f-outcome", "f-think", "f-sort"]) $(id).addEventListener("input", renderList);
 // Put the address together here so it isn't sitting in the HTML for scrapers.
-{ const mail = ["pate2303", "purdue.edu"].join("@"); $("mail").href = "mailto:" + mail; $("mail").textContent = mail; }
+{ const mail = ["pate2303", "purdue.edu"].join("@"); $("mail").href = "mailto:" + mail; $("mail").textContent = mail;
+  for (const a of document.querySelectorAll(".mail-link")) a.href = "mailto:" + mail; }
 $("foot").textContent = `Built from ${plural(DATA.runs.length, "model run")} on ${DATA.generated}. Runs that overflowed the model’s memory are left out of every rate.`;
 
 renderHome(); renderJourney(); renderModels(); renderCompare(); renderRecovery(); renderFaultPanel(); renderFaultLog(); renderAudit();
