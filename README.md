@@ -129,11 +129,13 @@ Each run ends in one outcome:
 
 ## Test your own agent
 
-The proxy isn't on PyPI yet, so install it from a checkout of this repo, in a virtualenv:
+The proxy isn't on PyPI yet, so install it from GitHub, in a virtualenv:
 
 ```bash
-pip install .
+pip install "git+https://github.com/ronav910/chaos-bench.git"
 ```
+
+Or from a checkout of this repo, with `pip install .`.
 
 This installs only what the proxy and its report need, not the benchmark's dependencies. To use `--check-sql` in the report, install `".[sql]"` instead.
 

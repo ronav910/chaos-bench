@@ -662,7 +662,7 @@ footer .credit a:hover { text-decoration-color: currentColor; }
 
   <section class="view" id="v-proxy">
     <div class="page-head"><div><h1>Test your own agent</h1><p>Your agent is built for your tools, so test it on them. Put the proxy in front of your own HTTP API and it injects these same faults into your real workflow.</p></div></div>
-    <div class="notice glass"><b>Early.</b> The code isn’t public yet, so you can’t install the proxy today. This is how it works, and these steps will apply once it’s released.</div>
+    <div class="glass panel"><h2>Install</h2><p>Open source under the MIT licence. Install the proxy and its report straight from GitHub, in a virtualenv. It isn’t on PyPI yet.</p><div class="copyrow"><pre id="install-cmd">pip install "git+https://github.com/ronav910/chaos-bench.git"</pre><button class="copy" type="button" data-copy="install-cmd">Copy</button></div></div>
     <div class="glass panel"><h2>1. Describe the faults</h2><p>Fill in the blanks, then save the result as <code>faults.json</code>.</p>
       <p class="madlib">Put a proxy in front of <input class="blank-in" id="b-url" value="http://localhost:8001" aria-label="Your API address" spellcheck="false">, and on call <input class="blank-in" id="b-call" type="number" min="1" value="20" aria-label="Call number"> hit it with <select class="blank-in" id="b-fault" aria-label="Fault type"></select> that <select class="blank-in" id="b-last" aria-label="How long it lasts"><option value="transient">clears on retry</option><option value="permanent">never clears</option></select>.</p>
       <div class="copyrow"><pre id="b-out"></pre><button class="copy" type="button" data-copy="b-out">Copy faults.json</button></div>
@@ -686,7 +686,7 @@ footer .credit a:hover { text-decoration-color: currentColor; }
     <div class="glass panel"><h2>Using an MCP server?</h2><p>For a tool server that runs over stdio, run this in place of the server command in your MCP client’s config. It starts the server and injects the same faults into its tool calls. Add <code>"read_tools": ["get_*"]</code> to the config for read-only tools the server doesn’t mark. The report works the same way.</p><div class="copyrow"><pre id="mcp-cmd">chaosbench-mcp --config faults.json -- your-server-command</pre><button class="copy" type="button" data-copy="mcp-cmd">Copy</button></div></div>
   </section>
   <footer>
-    <p class="credit">Built by <strong>Ronav Patel</strong>: designed, built and run solo. Open to SWE roles · <a id="mail" href="#">email</a> · <a href="https://www.linkedin.com/in/ronav-patel" target="_blank" rel="noopener">LinkedIn</a></p>
+    <p class="credit">Built by <strong>Ronav Patel</strong>: designed, built and run solo. Open to SWE roles · <a id="mail" href="#">email</a> · <a href="https://www.linkedin.com/in/ronav-patel" target="_blank" rel="noopener">LinkedIn</a> · <a href="https://github.com/ronav910/chaos-bench" target="_blank" rel="noopener">Code on GitHub</a></p>
     <span id="foot"></span>
   </footer>
   <div class="closing" aria-hidden="true"><div class="deco arc"></div><div class="wordmark">CHAOS BENCH</div></div>
