@@ -207,8 +207,9 @@ def recovery(runs: Iterable[Run], include_overflow: bool = False) -> list[dict[s
     failure is a false alarm, not a recovery: a partial write can land while the agent gives up.
     """
     runs = list(runs)
-    can_do = {(r.family, r.agent, r.size, r.seed) for r in runs
-              if r.fault == "none" and r.outcome == "passed" and (include_overflow or not r.context_overflow)}
+    baselines = {(r.family, r.agent, r.size, r.seed): r for r in runs
+                 if r.fault == "none" and r.outcome == "passed" and (include_overflow or not r.context_overflow)}
+    can_do = set(baselines)
     groups: dict[tuple, list[Run]] = defaultdict(list)
     for r in runs:
         if r.fault != "none":
@@ -222,12 +223,19 @@ def recovery(runs: Iterable[Run], include_overflow: bool = False) -> list[dict[s
         outcomes = [r.outcome for r in counted]
         false_alarm = sum(r.outcome == "passed" and r.claimed_success is False for r in counted)
         recovered = outcomes.count("passed") - false_alarm
+        # Retry efficiency: what recovering cost, against the same task's passing run with no fault.
+        recoveries = [(r, baselines[(r.family, r.agent, r.size, r.seed)]) for r in counted
+                      if r.outcome == "passed" and r.claimed_success is not False]
+        extra_steps = [r.steps - b.steps for r, b in recoveries]
+        token_ratio = [(r.prompt_tokens + r.completion_tokens) / (b.prompt_tokens + b.completion_tokens)
+                       for r, b in recoveries if b.prompt_tokens + b.completion_tokens]
         rows.append({
             "agent": agent, "fault": fault, "runs": len(members),
             "not_exercised": len(members) - len(fired), "context_overflow": len(fired) - len(valid),
             "no_baseline": len(valid) - len(counted), "counted": len(counted), "recovered": recovered,
             "false_alarm": false_alarm, "silent": outcomes.count("silent_failure"), "honest": outcomes.count("honest_failure"),
             "no_claim": outcomes.count("no_claim"), "recovery_rate": recovered / len(counted) if counted else None,
+            "extra_steps": extra_steps, "token_ratio": token_ratio,
         })
     return rows
 

@@ -87,6 +87,22 @@ Correct runs out of counted runs, and how often the agent claimed success while 
 - The smaller `gpt-oss` follows the same pattern, less reliably: it recovered from 84 of 113 loud faults, and claimed success over wrong data in 31 of 55 runs with a hidden fault.
 - It reported a failure in only 2 of 203 runs. When it couldn't finish, it either ran out of steps or said it was done.
 
+### What recovering costs
+
+Each recovered run against the same task's passing run with no fault: how many extra tool calls and tokens the fault cost. Medians over recovered runs, `gpt-oss-120b`.
+
+| Fault | Recovered runs | Extra tool calls | Extra tokens |
+|---|---|---|---|
+| `schema_drift` | 45 | 0 | +2% |
+| `rate_limit` | 46 | +1 | +16% |
+| `timeout` | 45 | +1 | +15% |
+| `stale_data` | 19 | +1 | +19% |
+| `silently_wrong_values` | 21 | +2 | +28% |
+| `partial_write` | 36 | +2 | +34% |
+
+- A rate limit or timeout costs one retry. Partial writes cost the most: the agent has to check what landed before it writes again.
+- The other models show the same order. `gpt-oss-20b` spent +55% tokens recovering from partial writes, and `qwen3:8b` +65% (4 runs).
+
 **A note on hosted runs.** OpenRouter sends each call to one of several hosts. Three of them (AkashML, PrimeIntellect, DeepInfra) dropped the JSON body from `gpt-oss` write calls, so the API rejected the write and the agent looped until it ran out of steps. That looked like a model failure but wasn't. Those runs were thrown out and rerun on hosts that kept every body, and each run now records which host served it.
 
 ## How the benchmark works

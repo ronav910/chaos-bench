@@ -199,6 +199,18 @@ def test_right_data_with_a_claim_of_failure_is_not_a_recovery(tmp_path):
     assert row["counted"] == 2 and row["recovered"] == 1 and row["false_alarm"] == 1 and row["recovery_rate"] == 0.5
 
 
+def test_retry_efficiency_compares_each_recovery_with_its_own_baseline(tmp_path):
+    write_run(tmp_path, "base0", seed=0, passed=True, tokens=(300, 30))
+    write_run(tmp_path, "base1", seed=1, passed=True, tokens=(300, 30))
+    rec = write_fault_run(tmp_path, "f0", seed=0, passed=True, tokens=(600, 60))
+    record = json.loads((rec / "result.json").read_text())
+    record["run"]["steps"] = 5
+    (rec / "result.json").write_text(json.dumps(record))
+    write_fault_run(tmp_path, "f1", seed=1, silent=True, tokens=(900, 90))  # not a recovery, so not counted
+    [row] = metrics.recovery(metrics.load_runs(tmp_path))
+    assert row["extra_steps"] == [2] and row["token_ratio"] == [2.0]
+
+
 def test_recovery_ignores_a_baseline_that_overflowed(tmp_path):
     write_run(tmp_path, "base", prompts=(200, 100), passed=True)
     write_fault_run(tmp_path, "f", passed=True)
