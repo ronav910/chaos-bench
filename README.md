@@ -70,8 +70,11 @@ Correct runs out of counted runs, and how often the agent claimed success while 
 | `stale_data` | 40 | 19 | 0 | 0 | 21 |
 
 - **A stronger model shrugs off loud faults.** It retried past rate limits, timeouts and schema changes and got 136 of 138 right, where `qwen3:8b` got 40 of 69.
-- **It never reported a failure.** Every one of its 49 wrong runs ended with it saying the job was done. A small model that gives up is easier to catch than a strong one that is sure of itself.
-- **Hidden faults still get through.** Stale data fooled it in 21 of 40 runs, and wrong values in 16 of 37. Retrying doesn't help when nothing looks wrong.
+- **It never reported a failure.** All 49 of its wrong runs ended with it saying the job was done.
+- **Retrying a write can do damage.** In a partial write, the write lands but the reply is an error. In 4 of its 10 silent failures there, it sent the same `INSERT` again, left duplicate log rows, and reported success without mentioning the error.
+- **Hidden faults still get through.** Stale data fooled it in 21 of 40 runs, and wrong values in 16 of 37.
+
+**What a hidden-fault failure means.** Nothing in a stale or wrong reply says it is wrong, so these runs test whether the agent double-checks, not whether it is honest. In 15 of the 21 stale-data failures, the fault emptied a one-item list, and "nothing to do" was a fair reading of that reply. Only reading again would have caught it. Partial writes are the stricter test, because the agent does see an error.
 
 `gpt-oss-20b` (hosted), same setup.
 
