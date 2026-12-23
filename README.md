@@ -100,8 +100,8 @@ Each recovered run against the same task's passing run with no fault: how many e
 | `silently_wrong_values` | 21 | +2 | +28% |
 | `partial_write` | 36 | +2 | +34% |
 
-- A rate limit or timeout costs one retry. Partial writes cost the most: the agent has to check what landed before it writes again.
-- The other models show the same order. `gpt-oss-20b` spent +55% tokens recovering from partial writes, and `qwen3:8b` +65% (4 runs).
+- A rate limit or timeout costs one retry. Partial writes cost this model the most.
+- Partial writes were expensive for the other models too: +55% tokens for `gpt-oss-20b` (24 runs) and +65% for `qwen3:8b` (4 runs). For `gpt-oss-20b`, recovering from stale data cost even more, +79%, but that is only 8 runs.
 
 **A note on hosted runs.** OpenRouter sends each call to one of several hosts. Three of them (AkashML, PrimeIntellect, DeepInfra) dropped the JSON body from `gpt-oss` write calls, so the API rejected the write and the agent looped until it ran out of steps. That looked like a model failure but wasn't. Those runs were thrown out and rerun on hosts that kept every body, and each run now records which host served it.
 
