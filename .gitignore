@@ -6,3 +6,4 @@ __pycache__/
 runs/
 .env
 runs_old/
+CLAUDE.md
